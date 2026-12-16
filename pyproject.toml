@@ -1,0 +1,31 @@
+[project]
+name = "catnip"
+version = "0.1.0"
+description = "Share coding agent instructions and skills across projects"
+requires-python = ">=3.12"
+dependencies = ["typer>=0.16,<1"]
+
+[project.scripts]
+catnip = "catnip.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+wheel-exclude = ["**/test/**"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.12", "pyrefly>=1.5.3,<2"]
+
+[tool.pytest.ini_options]
+testpaths = ["src"]
+addopts = "--import-mode=importlib"
+
+[tool.ruff.lint]
+extend-select = ["I", "UP"]
+
+[tool.pyrefly]
+preset = "strict"
+project-includes = ["src/**/*.py"]
+python-version = "3.12"
