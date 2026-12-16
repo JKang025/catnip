@@ -31,7 +31,13 @@ def test_source_mapping_is_a_read_only_snapshot() -> None:
 
 def test_skill_metadata_is_a_read_only_snapshot() -> None:
     metadata = {"owner": "team"}
-    skill = Skill(name="check", description="Check changes", body="", metadata=metadata)
+    skill = Skill(
+        path="check",
+        name="check",
+        description="Check changes",
+        body="",
+        metadata=metadata,
+    )
     metadata["owner"] = "other"
     assert isinstance(skill.metadata, MappingProxyType)
     assert skill.metadata["owner"] == "team"

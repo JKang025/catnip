@@ -74,6 +74,9 @@ class Instruction:
 
 @dataclass(frozen=True, kw_only=True)
 class Skill:
+    """A folder under skills/. Its path can differ from its name."""
+
+    path: str
     name: str
     description: str
     body: str
