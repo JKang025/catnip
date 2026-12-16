@@ -1,0 +1,30 @@
+# Catnip
+
+Catnip is a Python CLI for sharing coding agent instructions and skills across
+projects. The [model](docs/model.md) describes the intended behavior and the
+[implementation plan](docs/implementation-plan.md) tracks each review step.
+
+## Development
+
+With uv and Python 3.12 or newer, run these from the repository root.
+
+```sh
+uv sync --locked
+uv run catnip --help
+uv run catnip version
+uv run ruff format --check
+uv run ruff check
+uv run pyrefly check
+uv run pytest
+```
+
+Pyrefly checks application code and tests with the strict preset.
+Keep unit tests in a sibling `test/` directory beside the code they cover.
+For example, `src/catnip/test/test_cli.py` covers `src/catnip/cli.py`.
+
+## Example suites
+
+[Personal](examples/personal) and [work](examples/work) are independent suites
+in the same Git repository. The [consumer](examples/consumer/.catnip/config.toml)
+selects both at `head` and adds a local instruction and skill. These are sample
+inputs for development. Fetching and generating agent files are planned.
