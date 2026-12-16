@@ -19,7 +19,7 @@ shared-agents/
     └── skills/write-tests/SKILL.md
 ```
 
-Git tags version the **whole repository**. If `v2` points to commit A and `v4` points to commit B, a project can combine `personal/` from A with `work/` from B. Each source selects a snapshot independently. There are no per-suite or per-file tags.
+Git tags version the **whole repository**. If `v2` points to commit A and `v4` points to commit B, a project can combine `personal/` from A with `work/` from B. Each source selects a snapshot independently. There are no per-suite or per-file tags. A source can also follow a branch, an arbitrary tag, or a fixed commit.
 
 ## Consumer project
 
@@ -53,7 +53,7 @@ instructions = ["**"]
 skills = ["*"]
 ```
 
-Patterns are relative to each suite's `instructions/` or `skills/` directory. Languages and frameworks are ordinary paths. Omit `path` for a root suite. Local project content in `.catnip/instructions/` and `.catnip/skills/` is always included, subject to agent targeting.
+Patterns are relative to each suite's `instructions/` or `skills/` directory. Languages and frameworks are ordinary paths. A skill is any folder under `skills/` containing `SKILL.md`, so skills can be grouped in folders such as `skills/python/lint/`. Skill patterns match that folder path. Omit `path` for a root suite. A relative `local` path is relative to the project root. Local project content in `.catnip/instructions/` and `.catnip/skills/` is always included, subject to agent targeting.
 
 ### Editing and applying configuration
 
@@ -70,11 +70,23 @@ Every sync reads the file from disk and leaves it unchanged. If resolution or co
 | `catnip use personal 2` | Select the repository's `v2` tag and keep that selection on future syncs. |
 | `catnip use personal latest` | Follow the highest integer tag, comparing numerically. This is the default for Git sources. |
 | `catnip use personal head` | Follow the default branch, including unreleased changes. |
+| `catnip use personal --branch dev` | Follow a named branch. |
+| `catnip use personal --tag v0.1.0` | Select any tag by exact name. |
+| `catnip use personal --commit <sha>` | Select a fixed commit by its full hash. |
 | `catnip versions personal` | List repository-wide integer releases and their commits. |
 | `catnip sync` | Resolve all selections and regenerate the project. |
 | `catnip release` | In a source repo, tag the current commit with the next integer and publish the tag. |
 
-Only tags like `v1` and `v10` count. Ignore CLI releases like `v0.1.0`. If no integer tag exists, suggest `head`. If a selected suite is missing at a revision, report the alias, path, and revision before writing anything.
+Each Git source sets at most one selector key. With none, it uses `version = "latest"`.
+
+```toml
+version = 4          # a release number, "latest", or "head"
+branch = "dev"
+tag = "v0.1.0"
+commit = "9f2c1ab…"  # full hash
+```
+
+Releases are tags matching `v` followed by a positive integer without leading zeros, like `v1` and `v10`. Ignore tags like `v0.1.0` and `v01`. Annotated tags select the commit they point to. `use` does not apply to local sources, which have no versions. Point `git` at a local clone instead to select its versions. If no integer tag exists, suggest `head`. If a selected suite is missing at a revision, report the alias, path, and revision before writing anything.
 
 Catnip keeps no lockfile, persistent cache, or installation records. Each sync fetches Git snapshots into temporary storage and discards them on exit. A fresh sync of `latest` or `head` can change the output. A numbered pin assumes the publisher keeps release tags immutable.
 
@@ -86,12 +98,12 @@ These records exist in memory during a command. Project settings live in `.catni
 | --- | --- | --- |
 | Project | root, agents, ordered sources | Consumer directory and enabled targets. |
 | Source | alias, location, instruction patterns, skill patterns | One named import. Aliases are unique within the project. |
-| GitLocation | Git URL, suite path, version selector | Selector is a positive integer, `latest`, or `head`. |
+| GitLocation | Git URL, suite path, selector | Selector is a release number, `latest`, `head`, a branch, a tag, or a full commit hash. |
 | LocalLocation | directory | Live suite checkout for development. No version selector. |
 | ResolvedSource | alias, suite root, optional commit and release | Exact input directory for this run. Local content may be uncommitted. |
 | Suite | instructions, skills | Parsed content of one directory. |
 | Instruction | relative path, Markdown body, targets | One selectable Markdown file. |
-| Skill | name, description, body, targets, metadata, bundled files | One directory with a `SKILL.md` entry point and optional resources. |
+| Skill | source folder, name, description, body, targets, metadata, bundled files | One directory with a `SKILL.md` entry point and optional resources. Output is flattened to a folder named `name`. |
 | Artifact | project-relative destination, bytes, executable flag, origins | One planned output file. Origins identify contributing inputs. |
 
 ## From source to generated files
@@ -110,13 +122,15 @@ Explain why a workaround is needed and when it can be removed.
 2. Match paths, deduplicate overlapping matches, and sort by relative path within each source.
 3. Intersect each item's targets with the project's enabled agents. Strip Catnip-only metadata and preserve supported skill metadata.
 4. Build each agent's instructions and skill files in memory. Report both origins if two selected skills have the same name for one agent.
-5. Validate destinations before writing. Reject paths that escape the project or traverse symlinks. Never execute fetched skill scripts during sync.
+5. Reject symlinks inside source suites. Validate destinations before writing. Reject paths that escape the project or traverse symlinks. Never execute fetched skill scripts during sync.
 
 | Agent | Generated instructions | Candidate skill location |
 | --- | --- | --- |
 | Codex | `AGENTS.md` | `.agents/skills/` |
 | Claude Code | `CLAUDE.md` | `.claude/skills/` |
 | Gemini CLI | `GEMINI.md` | `.gemini/skills/` |
+
+Agents discover skills only one level deep and show the model a flat list of names and descriptions, so each skill is written to `<skill location>/<name>/`. Names follow the [Agent Skills spec](https://agentskills.io/specification): 1 to 64 characters of lowercase letters, digits, and hyphens.
 
 **Compatibility question for review.** Gemini can also discover `.agents/skills/`. Separate output folders alone may expose a Codex-only skill to Gemini. Test discovery with both agents enabled. If a selection cannot be represented faithfully, report the conflict before installing.
 
