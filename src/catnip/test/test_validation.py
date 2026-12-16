@@ -1,16 +1,15 @@
-import tomllib
 from pathlib import Path
 
 import pytest
 
+from catnip.config import load_project
 from catnip.models import Agent, GitSource, LocalSource, Version
 from catnip.validation import parse_config, parse_instruction, parse_skill
 
 
 def test_example_selects_two_suites_from_one_repo() -> None:
     root = Path(__file__).resolve().parents[3]
-    data = (root / "examples/consumer/.catnip/config.toml").read_text()
-    config = parse_config(tomllib.loads(data))
+    config = load_project(root / "examples/consumer").config
     assert list(config.sources) == ["personal", "work"]
     personal, work = config.sources.values()
     assert isinstance(personal, GitSource) and isinstance(work, GitSource)

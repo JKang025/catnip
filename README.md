@@ -29,6 +29,14 @@ in the same Git repository. The [consumer](examples/consumer/.catnip/config.toml
 selects both at `head` and adds a local instruction and skill. These are sample
 inputs for development. Fetching and generating agent files are planned.
 
+## Initialize a consumer
+
+Run `uv tool install --editable .` from this checkout. In the project where
+you want to use Catnip, run `catnip init`. This creates `.catnip/config.toml`
+with all three agents enabled and empty `instructions/` and `skills/` directories
+under `.catnip/`. Repeat the command to restore missing directories. Existing
+configuration and local content are preserved. Initialization works offline.
+
 ## Type conventions
 
 - Annotate parameters and return values, including `-> None` in tests. Let
