@@ -1,5 +1,6 @@
 import tomllib
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 from pydantic import ValidationError
@@ -68,3 +69,18 @@ def test_local_sources_cannot_be_pinned() -> None:
         ProjectConfig.model_validate(
             {"sources": {"dev": {"local": "../dev", "version": 2}}}
         )
+
+
+def test_source_mapping_is_read_only_and_round_trips() -> None:
+    config = ProjectConfig.model_validate({"sources": {"work": {"git": "repo"}}})
+    assert isinstance(config.sources, MappingProxyType)
+    assert isinstance(ProjectConfig().sources, MappingProxyType)
+    assert ProjectConfig.model_validate_json(config.model_dump_json()) == config
+
+
+def test_skill_metadata_is_a_read_only_snapshot() -> None:
+    metadata = {"owner": "team"}
+    skill = Skill(name="check", description="Check changes", body="", metadata=metadata)
+    metadata["owner"] = "other"
+    assert isinstance(skill.metadata, MappingProxyType)
+    assert skill.metadata["owner"] == "team"

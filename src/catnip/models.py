@@ -1,10 +1,12 @@
 """Project settings and in-memory records for suite compilation."""
 
+from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
+from types import MappingProxyType
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PlainSerializer
 
 
 class Agent(StrEnum):
@@ -29,6 +31,14 @@ def _relative(value: str) -> str:
 type RelativePath = Annotated[NonBlank, AfterValidator(_relative)]
 type Agents = Annotated[frozenset[Agent], Field(min_length=1)]
 type Targets = Literal["all"] | Agents
+
+
+# Pydantic freezes field assignments but leaves dictionaries mutable.
+type ReadOnlyMap[K, V] = Annotated[
+    Mapping[K, V],
+    AfterValidator(MappingProxyType),
+    PlainSerializer(dict),
+]
 
 
 class Record(BaseModel):
@@ -57,7 +67,9 @@ class LocalSource(Selection):
 class ProjectConfig(Record):
     agents: Agents = frozenset(Agent)
     # Mapping order is the composition order. Each key is the local source alias.
-    sources: dict[Alias, GitSource | LocalSource] = Field(default_factory=dict)
+    sources: ReadOnlyMap[Alias, GitSource | LocalSource] = Field(
+        default_factory=dict, validate_default=True
+    )
 
 
 class Project(Record):
@@ -83,7 +95,9 @@ class Skill(Record):
     description: NonBlank
     body: str
     agents: Targets = "all"
-    metadata: dict[str, object] = Field(default_factory=dict)
+    metadata: ReadOnlyMap[str, object] = Field(
+        default_factory=dict, validate_default=True
+    )
     resources: tuple[RelativePath, ...] = ()
 
 

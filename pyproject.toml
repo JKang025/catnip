@@ -27,9 +27,17 @@ testpaths = ["src"]
 addopts = "--import-mode=importlib"
 
 [tool.ruff.lint]
-extend-select = ["I", "UP"]
+extend-select = ["I", "UP", "PGH003", "PGH004", "RUF100"]
 
 [tool.pyrefly]
 preset = "strict"
 project-includes = ["src/**/*.py"]
 python-version = "3.12"
+
+[tool.pyrefly.errors]
+unannotated-parameter = "error"
+unannotated-return = "error"
+explicit-any = "error"
+no-any-return = "error"
+unused-ignore = "error"
+unused-type-ignore = "error"

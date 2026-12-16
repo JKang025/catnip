@@ -36,3 +36,17 @@ you want to use Catnip, run `catnip init`. This creates `.catnip/config.toml`
 with all three agents enabled and empty `instructions/` and `skills/` directories
 under `.catnip/`. Repeat the command to restore missing directories. Existing
 configuration and local content are preserved. Initialization works offline.
+
+## Type conventions
+
+- Annotate parameters and return values, including `-> None` in tests. Let
+  Pyrefly infer local variables. Python supplies the type of `self` and `cls`.
+- Accept `object` for unknown input. Narrow it with `isinstance` or validate it
+  with Pydantic before use. Keep unavoidable `Any` at the integration boundary.
+- Mark overridden methods with `@override` from `typing`.
+- Prefer frozen records, tuples, frozensets, and read-only mappings. A read-only
+  mapping protects its keys and bindings. Its values can still contain mutable
+  data, so avoid mutating nested metadata.
+- For a necessary suppression, include the diagnostic code and explain why it
+  is safe on the same line. For example, `# pyrefly: ignore[explicit-any] # Vendor callback requires this exact signature`.
+  Remove the suppression when it becomes unnecessary.
