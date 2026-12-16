@@ -28,3 +28,18 @@ For example, `src/catnip/test/test_cli.py` covers `src/catnip/cli.py`.
 in the same Git repository. The [consumer](examples/consumer/.catnip/config.toml)
 selects both at `head` and adds a local instruction and skill. These are sample
 inputs for development. Fetching and generating agent files are planned.
+
+## Type conventions
+
+- Annotate parameters and return values, including `-> None` in tests. Let
+  Pyrefly infer local variables. Python supplies the type of `self` and `cls`.
+- Accept `object` for unknown input. Narrow it with `isinstance` or validate decoded
+  input in `validation.py` before constructing a frozen dataclass. Keep unavoidable
+  `Any` at the integration boundary.
+- Mark overridden methods with `@override` from `typing`.
+- Prefer frozen records, tuples, frozensets, and read-only mappings. A read-only
+  mapping protects its keys and bindings. Its values can still contain mutable
+  data, so avoid mutating nested metadata.
+- For a necessary suppression, include the diagnostic code and explain why it
+  is safe on the same line. For example, `# pyrefly: ignore[explicit-any] # Vendor callback requires this exact signature`.
+  Remove the suppression when it becomes unnecessary.

@@ -1,0 +1,126 @@
+"""Validate decoded TOML and frontmatter before constructing frozen records."""
+
+import re
+from pathlib import Path, PurePosixPath
+
+from catnip.models import (
+    Agent,
+    Agents,
+    GitSource,
+    Instruction,
+    LocalSource,
+    ProjectConfig,
+    Skill,
+    Targets,
+    Version,
+)
+
+
+def _table(value: object, field: str) -> dict[str, object]:
+    if not isinstance(value, dict) or not all(isinstance(k, str) for k in value):
+        raise ValueError(f"{field}: expected a table with string keys")
+    return value
+
+
+def _check_keys(data: dict[str, object], allowed: set[str], field: str) -> None:
+    for key in data.keys() - allowed:
+        raise ValueError(f"{field}.{key}: unknown field")
+
+
+def _text(value: object, field: str) -> str:
+    if not isinstance(value, str) or not value.strip() or "\x00" in value:
+        raise ValueError(f"{field}: expected a nonempty string")
+    return value
+
+
+def _relative(value: object, field: str) -> str:
+    text = _text(value, field)
+    path = PurePosixPath(text)
+    if path.is_absolute() or ".." in path.parts or "\\" in text:
+        raise ValueError(f"{field}: expected a relative path within the suite")
+    return text
+
+
+def _agents(value: object) -> Agents:
+    if not isinstance(value, list) or not value:
+        raise ValueError("agents: expected a nonempty list")
+    return frozenset(Agent(_text(item, "agents")) for item in value)
+
+
+def _targets(data: dict[str, object]) -> Targets:
+    value = data.get("agents", "all")
+    return "all" if value == "all" else _agents(value)
+
+
+def _version(value: object) -> Version:
+    # Python treats booleans as integers, but TOML distinguishes them.
+    if type(value) is int and value > 0:
+        return value
+    if value == "head" or value == "latest":
+        return value
+    raise ValueError("version: expected a positive integer, 'latest', or 'head'")
+
+
+def _patterns(value: object, field: str) -> tuple[str, ...]:
+    if isinstance(value, list):
+        return tuple(_relative(item, field) for item in value)
+    raise ValueError(f"{field}: expected a list of patterns")
+
+
+def _source(value: object) -> GitSource | LocalSource:
+    data = _table(value, "source")
+    patterns = {"instructions", "skills"}
+    instructions = _patterns(data.get("instructions", ["**"]), "instructions")
+    skills = _patterns(data.get("skills", ["*"]), "skills")
+    if "local" in data:
+        _check_keys(data, patterns | {"local"}, "source")
+        return LocalSource(
+            local=Path(_text(data["local"], "local")),
+            instructions=instructions,
+            skills=skills,
+        )
+    _check_keys(data, patterns | {"git", "path", "version"}, "source")
+    return GitSource(
+        git=_text(data.get("git"), "git"),
+        path=_relative(data.get("path", "."), "path"),
+        version=_version(data.get("version", "latest")),
+        instructions=instructions,
+        skills=skills,
+    )
+
+
+def parse_config(value: object) -> ProjectConfig:
+    data = _table(value, "config")
+    _check_keys(data, {"agents", "sources"}, "config")
+    agents = _agents(data["agents"]) if "agents" in data else frozenset(Agent)
+    sources: dict[str, GitSource | LocalSource] = {}
+    for alias, source in _table(data.get("sources", {}), "sources").items():
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", alias):
+            raise ValueError(f"Invalid source alias {alias!r}")
+        try:
+            sources[alias] = _source(source)
+        except ValueError as error:
+            raise ValueError(f"sources.{alias}: {error}") from error
+    return ProjectConfig(agents=agents, sources=sources)
+
+
+def parse_instruction(path: str, body: str, frontmatter: object) -> Instruction:
+    data = _table(frontmatter, path)
+    _check_keys(data, {"agents"}, path)
+    return Instruction(path=_relative(path, "path"), body=body, agents=_targets(data))
+
+
+def parse_skill(
+    body: str, frontmatter: object, resources: tuple[str, ...] = ()
+) -> Skill:
+    data = _table(frontmatter, "skill")
+    return Skill(
+        name=_text(data.get("name"), "name"),
+        description=_text(data.get("description"), "description"),
+        body=body,
+        agents=_targets(data),
+        metadata={
+            k: v for k, v in data.items() if k not in {"name", "description", "agents"}
+        },
+        resources=tuple(_relative(path, "resource") for path in resources),
+    )
