@@ -54,6 +54,8 @@ def test_invalid_config(value: object) -> None:
         {"git": "repo", "typo": 1},
         {"local": "../dev", "version": "latest"},
         {"local": "dev", "git": "repo"},
+        {"git": "repo", "branch": ""},
+        {"git": "repo", "tag": 1},
         {"git": "repo", "skills": "*"},
         {"git": "repo", "instructions": ["../*"]},
     ],

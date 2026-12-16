@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 
 from catnip.git import GitError
-from catnip.models import GitSource, LocalSource, Project, ProjectConfig
+from catnip.models import Branch, Commit, GitSource, LocalSource, Project, ProjectConfig
+from catnip.releases import resolve
 from catnip.snapshots import snapshots
 from catnip.suite import load_suite
 from catnip.test.repository import Repository
@@ -86,4 +87,47 @@ def test_missing_local_directory(tmp_path: Path) -> None:
     config = project(tmp_path, dev=LocalSource(local=Path("gone")))
     message = "^dev: .*gone is not a directory"
     with pytest.raises(GitError, match=message), snapshots(config):
+        pass
+
+
+def test_suites_from_different_commits(repository: Repository, tmp_path: Path) -> None:
+    first = repository.git("rev-parse", "v1")
+    repository.git("tag", "v9", "v1")
+    added = repository.root / "examples/work/instructions/new.md"
+    added.write_text("New")
+    latest = repository.commit("Add instruction")
+    repository.git("tag", "v10")
+    config = project(
+        tmp_path,
+        personal=GitSource(git=repository.url, path="examples/personal", selector=9),
+        work=GitSource(git=repository.url, path="examples/work"),
+    )
+    with snapshots(config) as (personal, work):
+        assert (personal.commit, personal.release) == (first, 9)
+        assert (work.commit, work.release) == (latest, 10)
+        assert (work.root / "instructions/new.md").is_file()
+
+
+def test_selectors_for_one_commit_share_one_fetch(
+    repository: Repository, tmp_path: Path
+) -> None:
+    commit = repository.git("rev-parse", "HEAD")
+    config = project(
+        tmp_path,
+        latest=GitSource(git=repository.url),
+        branch=GitSource(git=repository.url, selector=Branch("main")),
+        commit=GitSource(git=repository.url, selector=Commit(commit)),
+    )
+    with snapshots(config) as resolved:
+        assert len({item.root for item in resolved}) == 1
+        assert [item.release for item in resolved] == [1, None, None]
+
+
+def test_reports_ref_that_moves_after_resolution(
+    repository: Repository, tmp_path: Path
+) -> None:
+    resolve(repository.url, "head")
+    repository.commit("Later")
+    config = project(tmp_path, work=GitSource(git=repository.url, selector="head"))
+    with pytest.raises(GitError, match="^work: HEAD moved"), snapshots(config):
         pass

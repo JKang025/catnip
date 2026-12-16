@@ -20,6 +20,25 @@ type Agents = frozenset[Agent]
 type Targets = Literal["all"] | Agents
 
 
+@dataclass(frozen=True)
+class Branch:
+    name: str
+
+
+@dataclass(frozen=True)
+class Tag:
+    name: str
+
+
+@dataclass(frozen=True)
+class Commit:
+    sha: str
+
+
+# A number is a release. "head" is the default branch.
+type Selector = int | Literal["latest", "head"] | Branch | Tag | Commit
+
+
 @dataclass(frozen=True, kw_only=True)
 class Selection:
     """Patterns relative to the instructions and skills directories."""
@@ -32,7 +51,7 @@ class Selection:
 class GitSource(Selection):
     git: str
     path: str = "."
-    version: Version = "latest"
+    selector: Selector = "latest"
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -9,11 +9,11 @@ from catnip.git import GitError, fetch_snapshot, remote_url
 from catnip.models import GitSource, LocalSource, Project, ResolvedSource
 
 
-def _local(root: Path, alias: str, source: LocalSource) -> ResolvedSource:
+def _local(root: Path, source: LocalSource) -> Path:
     directory = root / source.local
     if not directory.is_dir():
-        raise GitError(f"{alias}: {directory} is not a directory")
-    return ResolvedSource(alias=alias, root=directory)
+        raise GitError(f"{directory} is not a directory")
+    return directory
 
 
 def _fetch(
