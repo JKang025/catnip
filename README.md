@@ -37,6 +37,21 @@ with all three agents enabled and empty `instructions/` and `skills/` directorie
 under `.catnip/`. Repeat the command to restore missing directories. Existing
 configuration and local content are preserved. Initialization works offline.
 
+## Choose sources and versions
+
+Run these from a consumer project. The URL is illustrative.
+
+```sh
+catnip add work https://github.com/example/shared-agents.git --path work
+catnip versions work
+catnip use work 4
+catnip use work --branch dev
+catnip remove work
+```
+
+`add` and `use` check the suite or version before saving. A failed command leaves
+`.catnip/config.toml` unchanged. These commands do not generate agent files yet.
+
 ## Type conventions
 
 - Annotate parameters and return values, including `-> None` in tests. Let
