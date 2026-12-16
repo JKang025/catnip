@@ -41,8 +41,9 @@ configuration and local content are preserved. Initialization works offline.
 
 - Annotate parameters and return values, including `-> None` in tests. Let
   Pyrefly infer local variables. Python supplies the type of `self` and `cls`.
-- Accept `object` for unknown input. Narrow it with `isinstance` or validate it
-  with Pydantic before use. Keep unavoidable `Any` at the integration boundary.
+- Accept `object` for unknown input. Narrow it with `isinstance` or validate decoded
+  input in `validation.py` before constructing a frozen dataclass. Keep unavoidable
+  `Any` at the integration boundary.
 - Mark overridden methods with `@override` from `typing`.
 - Prefer frozen records, tuples, frozensets, and read-only mappings. A read-only
   mapping protects its keys and bindings. Its values can still contain mutable

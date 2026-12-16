@@ -1,23 +1,9 @@
-import tomllib
-from pathlib import Path
+from dataclasses import FrozenInstanceError
 from types import MappingProxyType
 
 import pytest
-from pydantic import ValidationError
 
-from catnip.models import Agent, GitSource, Instruction, ProjectConfig, Skill, Version
-
-
-def test_consumer_example_selects_two_suites_from_one_repo() -> None:
-    root = Path(__file__).resolve().parents[3]
-    data = (root / "examples/consumer/.catnip/config.toml").read_text()
-    config = ProjectConfig.model_validate(tomllib.loads(data))
-    assert list(config.sources) == ["personal", "work"]
-    personal, work = config.sources.values()
-    assert isinstance(personal, GitSource) and isinstance(work, GitSource)
-    assert personal.git == work.git
-    assert personal.path != work.path
-    assert personal.version == work.version == "head"
+from catnip.models import Agent, GitSource, Instruction, ProjectConfig, Skill
 
 
 def test_default_targets_and_selection() -> None:
@@ -28,54 +14,19 @@ def test_default_targets_and_selection() -> None:
     assert (source.instructions, source.skills) == (("**",), ("*",))
 
 
-@pytest.mark.parametrize("selector", [1, 10, "latest", "head"])
-def test_selectors(selector: Version) -> None:
-    assert GitSource(git="repo", version=selector).version == selector
+@pytest.mark.parametrize("attribute", ["version", "path"])
+def test_records_are_frozen(attribute: str) -> None:
+    with pytest.raises(FrozenInstanceError):
+        setattr(GitSource(git="repo"), attribute, "changed")
 
 
-@pytest.mark.parametrize("selector", [0, -1, True, 2.5, "1", "v1", "main"])
-def test_invalid_selector(selector: object) -> None:
-    with pytest.raises(ValidationError):
-        GitSource.model_validate({"git": "repo", "version": selector})
-
-
-@pytest.mark.parametrize("alias", ["", "my suite", "../root", "-x"])
-def test_invalid_alias(alias: str) -> None:
-    with pytest.raises(ValidationError):
-        ProjectConfig.model_validate({"sources": {alias: {"git": "repo"}}})
-
-
-@pytest.mark.parametrize("agents", [[], ["unknown"], "codex"])
-def test_invalid_targets(agents: object) -> None:
-    with pytest.raises(ValidationError):
-        Skill.model_validate(
-            {
-                "name": "review",
-                "description": "Review code",
-                "body": "",
-                "agents": agents,
-            }
-        )
-
-
-@pytest.mark.parametrize("path", ["/outside", "nested/../outside", r"..\outside"])
-def test_git_paths_stay_in_repo(path: str) -> None:
-    with pytest.raises(ValidationError):
-        GitSource(git="repo", path=path)
-
-
-def test_local_sources_cannot_be_pinned() -> None:
-    with pytest.raises(ValidationError):
-        ProjectConfig.model_validate(
-            {"sources": {"dev": {"local": "../dev", "version": 2}}}
-        )
-
-
-def test_source_mapping_is_read_only_and_round_trips() -> None:
-    config = ProjectConfig.model_validate({"sources": {"work": {"git": "repo"}}})
+def test_source_mapping_is_a_read_only_snapshot() -> None:
+    sources = {"work": GitSource(git="repo")}
+    config = ProjectConfig(sources=sources)
+    sources.clear()
+    assert "work" in config.sources
     assert isinstance(config.sources, MappingProxyType)
     assert isinstance(ProjectConfig().sources, MappingProxyType)
-    assert ProjectConfig.model_validate_json(config.model_dump_json()) == config
 
 
 def test_skill_metadata_is_a_read_only_snapshot() -> None:

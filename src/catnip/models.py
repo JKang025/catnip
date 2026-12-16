@@ -1,12 +1,11 @@
 """Project settings and in-memory records for suite compilation."""
 
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from enum import StrEnum
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from types import MappingProxyType
-from typing import Annotated, Literal
-
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PlainSerializer
+from typing import Literal
 
 
 class Agent(StrEnum):
@@ -15,101 +14,88 @@ class Agent(StrEnum):
     GEMINI = "gemini"
 
 
-type Release = Annotated[int, Field(strict=True, gt=0)]
-type Version = Release | Literal["latest", "head"]
-type Alias = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$")]
-type NonBlank = Annotated[str, Field(pattern=r"\S")]
-
-
-def _relative(value: str) -> str:
-    path = PurePosixPath(value)
-    if path.is_absolute() or ".." in path.parts or "\\" in value or "\x00" in value:
-        raise ValueError("expected a relative path within the suite")
-    return value
-
-
-type RelativePath = Annotated[NonBlank, AfterValidator(_relative)]
-type Agents = Annotated[frozenset[Agent], Field(min_length=1)]
+type Version = int | Literal["latest", "head"]
+type Agents = frozenset[Agent]
 type Targets = Literal["all"] | Agents
 
 
-# Pydantic freezes field assignments but leaves dictionaries mutable.
-type ReadOnlyMap[K, V] = Annotated[
-    Mapping[K, V],
-    AfterValidator(MappingProxyType),
-    PlainSerializer(dict),
-]
-
-
-class Record(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class Selection(Record):
+@dataclass(frozen=True, kw_only=True)
+class Selection:
     """Patterns relative to the instructions and skills directories."""
 
-    instructions: tuple[RelativePath, ...] = ("**",)
-    skills: tuple[RelativePath, ...] = ("*",)
+    instructions: tuple[str, ...] = ("**",)
+    skills: tuple[str, ...] = ("*",)
 
 
+@dataclass(frozen=True, kw_only=True)
 class GitSource(Selection):
-    git: NonBlank
-    path: RelativePath = "."
+    git: str
+    path: str = "."
     version: Version = "latest"
 
 
+@dataclass(frozen=True, kw_only=True)
 class LocalSource(Selection):
     """An unversioned directory, possibly outside the consumer project."""
 
     local: Path
 
 
-class ProjectConfig(Record):
+@dataclass(frozen=True, kw_only=True)
+class ProjectConfig:
     agents: Agents = frozenset(Agent)
     # Mapping order is the composition order. Each key is the local source alias.
-    sources: ReadOnlyMap[Alias, GitSource | LocalSource] = Field(
-        default_factory=dict, validate_default=True
-    )
+    sources: Mapping[str, GitSource | LocalSource] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "sources", MappingProxyType(dict(self.sources)))
 
 
-class Project(Record):
+@dataclass(frozen=True, kw_only=True)
+class Project:
     root: Path
     config: ProjectConfig
 
 
-class ResolvedSource(Record):
-    alias: Alias
+@dataclass(frozen=True, kw_only=True)
+class ResolvedSource:
+    alias: str
     root: Path
     commit: str | None = None
-    release: Release | None = None
+    release: int | None = None
 
 
-class Instruction(Record):
-    path: RelativePath
+@dataclass(frozen=True, kw_only=True)
+class Instruction:
+    path: str
     body: str
     agents: Targets = "all"
 
 
-class Skill(Record):
-    name: NonBlank
-    description: NonBlank
+@dataclass(frozen=True, kw_only=True)
+class Skill:
+    name: str
+    description: str
     body: str
     agents: Targets = "all"
-    metadata: ReadOnlyMap[str, object] = Field(
-        default_factory=dict, validate_default=True
-    )
-    resources: tuple[RelativePath, ...] = ()
+    resources: tuple[str, ...] = ()
+    metadata: Mapping[str, object] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "metadata", MappingProxyType(dict(self.metadata)))
 
 
-class Suite(Record):
+@dataclass(frozen=True, kw_only=True)
+class Suite:
     instructions: tuple[Instruction, ...] = ()
     skills: tuple[Skill, ...] = ()
 
 
-class Artifact(Record):
+@dataclass(frozen=True, kw_only=True)
+class Artifact:
     """A planned file, with input paths for diagnostics."""
 
-    destination: RelativePath
+    destination: str
     content: bytes
     origins: tuple[str, ...]
     executable: bool = False

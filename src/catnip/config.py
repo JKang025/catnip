@@ -6,11 +6,11 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import tomlkit
-from pydantic import ValidationError
 from tomlkit.exceptions import ParseError
 from tomlkit.toml_document import TOMLDocument
 
 from catnip.models import Agent, Project, ProjectConfig
+from catnip.validation import parse_config
 
 
 class ConfigError(ValueError):
@@ -26,8 +26,8 @@ def _document(path: Path) -> TOMLDocument:
 
 def _validate(path: Path, document: TOMLDocument) -> ProjectConfig:
     try:
-        return ProjectConfig.model_validate(document.unwrap())
-    except ValidationError as error:
+        return parse_config(document.unwrap())
+    except ValueError as error:
         raise ConfigError(f"{path}: {error}") from error
 
 

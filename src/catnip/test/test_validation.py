@@ -1,0 +1,108 @@
+from pathlib import Path
+
+import pytest
+
+from catnip.config import load_project
+from catnip.models import Agent, GitSource, LocalSource, Version
+from catnip.validation import parse_config, parse_instruction, parse_skill
+
+
+def test_example_selects_two_suites_from_one_repo() -> None:
+    root = Path(__file__).resolve().parents[3]
+    config = load_project(root / "examples/consumer").config
+    assert list(config.sources) == ["personal", "work"]
+    personal, work = config.sources.values()
+    assert isinstance(personal, GitSource) and isinstance(work, GitSource)
+    assert personal.git == work.git
+    assert personal.path != work.path
+    assert personal.version == work.version == "head"
+    assert personal.instructions == ("general/**", "languages/python.md")
+
+
+@pytest.mark.parametrize("selector", [1, 10, "latest", "head"])
+def test_selectors(selector: Version) -> None:
+    source = {"git": "repo", "version": selector}
+    config = parse_config({"sources": {"work": source}})
+    assert config.sources["work"] == GitSource(git="repo", version=selector)
+
+
+@pytest.mark.parametrize("selector", [0, -1, True, 2.5, "1", "v1", "main"])
+def test_invalid_selector(selector: object) -> None:
+    with pytest.raises(ValueError, match=r"sources.work: version"):
+        parse_config({"sources": {"work": {"git": "repo", "version": selector}}})
+
+
+@pytest.mark.parametrize("alias", ["", "my suite", "../root", "-x"])
+def test_invalid_alias(alias: str) -> None:
+    with pytest.raises(ValueError, match="alias"):
+        parse_config({"sources": {alias: {"git": "repo"}}})
+
+
+@pytest.mark.parametrize(
+    "value", [{"agent": []}, {"sources": []}, {"agents": "all"}, {"agents": []}]
+)
+def test_invalid_config(value: object) -> None:
+    with pytest.raises(ValueError):
+        parse_config(value)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        {},
+        {"git": " "},
+        {"git": False},
+        {"git": "repo", "typo": 1},
+        {"local": "../dev", "version": 2},
+        {"local": "dev", "git": "repo"},
+        {"git": "repo", "skills": "*"},
+        {"git": "repo", "instructions": ["../*"]},
+    ],
+)
+def test_invalid_source(source: object) -> None:
+    with pytest.raises(ValueError, match="sources.work"):
+        parse_config({"sources": {"work": source}})
+
+
+@pytest.mark.parametrize("path", ["/outside", "nested/../outside", r"..\outside"])
+def test_git_paths_stay_in_repo(path: str) -> None:
+    with pytest.raises(ValueError, match="relative path"):
+        parse_config({"sources": {"work": {"git": "repo", "path": path}}})
+
+
+def test_local_source_accepts_sibling_directory() -> None:
+    config = parse_config({"sources": {"dev": {"local": "../dev"}}})
+    assert config.sources["dev"] == LocalSource(local=Path("../dev"))
+
+
+@pytest.mark.parametrize("agents", [[], ["unknown"], "codex"])
+def test_invalid_targets(agents: object) -> None:
+    with pytest.raises(ValueError):
+        parse_skill(
+            "", {"name": "review", "description": "Review code", "agents": agents}
+        )
+
+
+def test_frontmatter_preserves_skill_metadata_and_filters_targets() -> None:
+    data = {
+        "name": "review",
+        "description": "Review code",
+        "agents": ["claude"],
+        "license": "MIT",
+    }
+    skill = parse_skill("Review", data)
+    assert skill.agents == frozenset({Agent.CLAUDE})
+    assert skill.metadata == {"license": "MIT"}
+    assert parse_instruction("comments.md", "", {}).agents == "all"
+    assert parse_instruction(
+        "comments.md", "", {"agents": ["codex"]}
+    ).agents == frozenset({Agent.CODEX})
+
+
+def test_invalid_frontmatter() -> None:
+    with pytest.raises(ValueError, match="description"):
+        parse_skill("", {"name": "review"})
+    with pytest.raises(ValueError, match="unknown field"):
+        parse_instruction("comments.md", "", {"agent": "codex"})
+    with pytest.raises(ValueError, match="relative path"):
+        parse_skill("", {"name": "review", "description": "Review"}, ("../other",))
