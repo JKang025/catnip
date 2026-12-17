@@ -6,14 +6,19 @@ from pathlib import Path, PurePosixPath
 from catnip.models import (
     Agent,
     Agents,
+    Branch,
+    Commit,
     GitSource,
     Instruction,
     LocalSource,
     ProjectConfig,
+    Selector,
     Skill,
+    Tag,
     Targets,
-    Version,
 )
+
+SELECTOR_KEYS = ("version", "branch", "tag", "commit")
 
 
 def _table(value: object, field: str) -> dict[str, object]:
@@ -52,10 +57,30 @@ def _targets(data: dict[str, object]) -> Targets:
     return "all" if value == "all" else _agents(value)
 
 
-def _version(value: object) -> Version:
-    if value == "latest":
-        return value
-    raise ValueError("version: expected 'latest'")
+def _commit(value: object) -> Commit:
+    sha = _text(value, "commit").lower()
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("commit: expected a full hash of 40 hexadecimal digits")
+    return Commit(sha)
+
+
+def parse_selector(data: dict[str, object]) -> Selector:
+    """Read the one selector key of a Git source, defaulting to latest."""
+    present = [key for key in SELECTOR_KEYS if key in data]
+    if len(present) > 1:
+        raise ValueError(f"{', '.join(present)}: set only one of these keys")
+    if "branch" in data:
+        return Branch(_text(data["branch"], "branch"))
+    if "tag" in data:
+        return Tag(_text(data["tag"], "tag"))
+    if "commit" in data:
+        return _commit(data["commit"])
+    if data.get("version", "latest") != "latest":
+        raise ValueError(
+            "version: expected 'latest'. Select anything else with branch, tag,"
+            " or commit"
+        )
+    return "latest"
 
 
 def _patterns(value: object, field: str) -> tuple[str, ...]:
@@ -76,11 +101,11 @@ def _source(value: object) -> GitSource | LocalSource:
             instructions=instructions,
             skills=skills,
         )
-    _check_keys(data, patterns | {"git", "path", "version"}, "source")
+    _check_keys(data, patterns | {"git", "path", *SELECTOR_KEYS}, "source")
     return GitSource(
         git=_text(data.get("git"), "git"),
         path=_relative(data.get("path", "."), "path"),
-        version=_version(data.get("version", "latest")),
+        selector=parse_selector(data),
         instructions=instructions,
         skills=skills,
     )

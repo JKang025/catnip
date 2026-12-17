@@ -10,11 +10,11 @@ def test_default_targets_and_selection() -> None:
     assert ProjectConfig().agents == frozenset(Agent)
     assert Instruction(path="comments.md", body="Explain why.").agents == "all"
     source = GitSource(git="repo")
-    assert (source.version, source.path) == ("latest", ".")
+    assert (source.selector, source.path) == ("latest", ".")
     assert (source.instructions, source.skills) == (("**",), ("*",))
 
 
-@pytest.mark.parametrize("attribute", ["version", "path"])
+@pytest.mark.parametrize("attribute", ["selector", "path"])
 def test_records_are_frozen(attribute: str) -> None:
     with pytest.raises(FrozenInstanceError):
         setattr(GitSource(git="repo"), attribute, "changed")

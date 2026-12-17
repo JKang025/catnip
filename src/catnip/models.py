@@ -14,10 +14,27 @@ class Agent(StrEnum):
     GEMINI = "gemini"
 
 
-# The newest commit on the default branch.
-type Version = Literal["latest"]
 type Agents = frozenset[Agent]
 type Targets = Literal["all"] | Agents
+
+
+@dataclass(frozen=True)
+class Branch:
+    name: str
+
+
+@dataclass(frozen=True)
+class Tag:
+    name: str
+
+
+@dataclass(frozen=True)
+class Commit:
+    sha: str
+
+
+# "latest" is the newest commit on the default branch. Only Commit never moves.
+type Selector = Literal["latest"] | Branch | Tag | Commit
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -32,7 +49,7 @@ class Selection:
 class GitSource(Selection):
     git: str
     path: str = "."
-    version: Version = "latest"
+    selector: Selector = "latest"
 
 
 @dataclass(frozen=True, kw_only=True)

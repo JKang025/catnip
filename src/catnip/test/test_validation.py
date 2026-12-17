@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from catnip.config import load_project
-from catnip.models import Agent, GitSource, LocalSource
+from catnip.models import Agent, Branch, Commit, GitSource, LocalSource, Selector, Tag
 from catnip.validation import parse_config, parse_instruction, parse_skill
 
 
@@ -15,14 +15,35 @@ def test_example_selects_two_suites_from_one_repo() -> None:
     assert isinstance(personal, GitSource) and isinstance(work, GitSource)
     assert personal.git == work.git
     assert personal.path != work.path
-    assert personal.version == work.version == "latest"
+    assert personal.selector == work.selector == "latest"
     assert personal.instructions == ("general/**", "languages/python.md")
 
 
-def test_latest_is_the_default_version() -> None:
-    for source in ({"git": "repo"}, {"git": "repo", "version": "latest"}):
-        config = parse_config({"sources": {"work": source}})
-        assert config.sources["work"] == GitSource(git="repo", version="latest")
+@pytest.mark.parametrize(
+    ("data", "selector"),
+    [
+        ({}, "latest"),
+        ({"version": "latest"}, "latest"),
+        ({"branch": "feature/x"}, Branch("feature/x")),
+        ({"tag": "v0.1.0"}, Tag("v0.1.0")),
+        ({"commit": "AB" * 20}, Commit("ab" * 20)),
+    ],
+)
+def test_selectors(data: dict[str, object], selector: Selector) -> None:
+    config = parse_config({"sources": {"work": {"git": "repo", **data}}})
+    assert config.sources["work"] == GitSource(git="repo", selector=selector)
+
+
+@pytest.mark.parametrize("commit", ["9f2c1ab", "g" * 40, "a" * 41, 1])
+def test_commit_requires_full_hash(commit: object) -> None:
+    with pytest.raises(ValueError, match=r"sources.work: commit: expected"):
+        parse_config({"sources": {"work": {"git": "repo", "commit": commit}}})
+
+
+def test_rejects_two_selectors() -> None:
+    source = {"git": "repo", "branch": "dev", "version": "latest"}
+    with pytest.raises(ValueError, match="sources.work: version, branch: set only one"):
+        parse_config({"sources": {"work": source}})
 
 
 @pytest.mark.parametrize("selector", [1, True, 2.5, "1", "v1", "head", "main"])
@@ -53,7 +74,10 @@ def test_invalid_config(value: object) -> None:
         {"git": False},
         {"git": "repo", "typo": 1},
         {"local": "../dev", "version": "latest"},
+        {"local": "dev", "branch": "main"},
         {"local": "dev", "git": "repo"},
+        {"git": "repo", "branch": ""},
+        {"git": "repo", "tag": 1},
         {"git": "repo", "skills": "*"},
         {"git": "repo", "instructions": ["../*"]},
     ],
