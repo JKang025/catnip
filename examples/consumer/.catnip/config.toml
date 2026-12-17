@@ -6,7 +6,7 @@ path = "examples/personal"
 version = "latest"
 instructions = ["general/**"]
 rules = ["languages/python.md"]
-skills = ["*"]
+skills = ["**"]
 
 [sources.work]
 git = "https://github.com/JKang025/catnip.git"
@@ -14,4 +14,4 @@ path = "examples/work"
 version = "latest"
 instructions = ["**"]
 rules = ["**"]
-skills = ["*"]
+skills = ["**"]

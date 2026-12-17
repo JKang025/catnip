@@ -63,6 +63,20 @@ A source follows the newest commit on its repository's default branch, so the
 repository needs no tags or releases. `pin` keeps the current commit until you
 run `use` again. The choice is saved in `.catnip/config.toml`.
 
+Edit `.catnip/config.toml` to use only part of a source. `*` matches within one
+folder and `**` matches any depth. Select a skill by its folder under `skills/`.
+
+```toml
+[sources.work]
+git = "https://github.com/example/shared-agents.git"
+path = "work"
+version = "latest"
+rules = ["languages/*"]
+exclude_skills = ["write-tests"]
+```
+
+A path without wildcards must exist in the suite, so a typo is an error.
+
 Each command checks its change before saving. A failed command leaves the file
 unchanged. These commands do not generate agent files yet.
 

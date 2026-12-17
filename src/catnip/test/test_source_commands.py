@@ -83,7 +83,7 @@ path = "examples/personal"
 version = "latest"
 instructions = ["**"]
 rules = ["**"]
-skills = ["*"]
+skills = ["**"]
 """
     )
 

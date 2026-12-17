@@ -93,26 +93,18 @@ def _patterns(value: object, field: str) -> tuple[str, ...]:
 
 def _source(value: object) -> GitSource | LocalSource:
     data = _table(value, "source")
-    patterns = set(SECTIONS)
-    instructions = _patterns(data.get("instructions", ["**"]), "instructions")
-    rules = _patterns(data.get("rules", ["**"]), "rules")
-    skills = _patterns(data.get("skills", ["*"]), "skills")
+    keys = {*SECTIONS, *(f"exclude_{section}" for section in SECTIONS)}
+    # Keys that are not set keep the defaults of Selection.
+    patterns = {key: _patterns(data[key], key) for key in keys & data.keys()}
     if "local" in data:
-        _check_keys(data, patterns | {"local"}, "source")
-        return LocalSource(
-            local=Path(_text(data["local"], "local")),
-            instructions=instructions,
-            rules=rules,
-            skills=skills,
-        )
-    _check_keys(data, patterns | {"git", "path", *SELECTOR_KEYS}, "source")
+        _check_keys(data, keys | {"local"}, "source")
+        return LocalSource(local=Path(_text(data["local"], "local")), **patterns)
+    _check_keys(data, keys | {"git", "path", *SELECTOR_KEYS}, "source")
     return GitSource(
         git=_text(data.get("git"), "git"),
         path=_relative(data.get("path", "."), "path"),
         selector=parse_selector(data),
-        instructions=instructions,
-        rules=rules,
-        skills=skills,
+        **patterns,
     )
 
 

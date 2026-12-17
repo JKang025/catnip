@@ -82,6 +82,8 @@ def test_invalid_config(value: object) -> None:
         {"git": "repo", "skills": "*"},
         {"git": "repo", "instructions": ["../*"]},
         {"git": "repo", "rules": "**"},
+        {"git": "repo", "exclude_rules": "**"},
+        {"git": "repo", "exclude": ["**"]},
     ],
 )
 def test_invalid_source(source: object) -> None:
@@ -93,6 +95,14 @@ def test_invalid_source(source: object) -> None:
 def test_git_paths_stay_in_repo(path: str) -> None:
     with pytest.raises(ValueError, match="relative path"):
         parse_config({"sources": {"work": {"git": "repo", "path": path}}})
+
+
+@pytest.mark.parametrize("location", [{"git": "repo"}, {"local": "dev"}])
+def test_patterns(location: dict[str, object]) -> None:
+    data = {**location, "rules": ["a/*"], "exclude_skills": ["b", "c"]}
+    source = parse_config({"sources": {"work": data}}).sources["work"]
+    assert (source.instructions, source.rules) == (("**",), ("a/*",))
+    assert (source.skills, source.exclude_skills) == (("**",), ("b", "c"))
 
 
 def test_local_source_accepts_sibling_directory() -> None:
