@@ -14,7 +14,7 @@ agents = ['codex']  # Only Codex
 # About personal
 [sources.personal]
 git = "URL"  # Shared
-version = 1  # Keep pinned
+version = "latest"  # Not pinned
 path = 'examples/personal'
 
 # About work
@@ -40,14 +40,14 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def path(root: Path, repository: Repository) -> Path:
-    """A config with two pinned suites, comments, and a local source."""
+    """A config with two suites, comments, and a local source."""
     path = root / ".catnip/config.toml"
     path.write_text(CONFIG.replace("URL", repository.url))
     return path
 
 
-def run(*args: str, answer: str = "") -> tuple[int, str]:
-    result = CliRunner().invoke(app, args, input=answer)
+def run(*args: str) -> tuple[int, str]:
+    result = CliRunner().invoke(app, args)
     return result.exit_code, result.output
 
 
@@ -69,9 +69,9 @@ def fail(path: Path, *args: str) -> str:
 def test_add_writes_first_source_with_defaults(
     root: Path, repository: Repository
 ) -> None:
-    commit = repository.git("rev-parse", "--short=7", "v1")
+    commit = repository.git("rev-parse", "--short=7", "HEAD")
     output = succeed("add", "personal", repository.url, "--path", "examples/personal")
-    assert output == f"Added personal at v1 ({commit})\n"
+    assert output == f"Added personal at latest ({commit})\n"
     assert (
         (root / ".catnip/config.toml").read_text()
         == f"""\
@@ -98,7 +98,6 @@ def test_add_root_suite(root: Path, repository: Repository) -> None:
     (repository.root / "instructions").mkdir()
     (repository.root / "instructions/a.md").write_text("Text")
     repository.commit("Add root suite")
-    repository.git("tag", "v2")
     succeed("add", "all", repository.url)
     source = load_project(root).config.sources["all"]
     assert source == GitSource(git=repository.url)
@@ -123,55 +122,31 @@ def test_failed_add(
 def test_add_rejects_malformed_suite(path: Path, repository: Repository) -> None:
     (repository.root / "examples/work/instructions/notes.txt").write_text("Stray")
     repository.commit("Add stray file")
-    repository.git("tag", "v2")
     output = fail(path, "add", "new", repository.url, "--path", "examples/work")
     assert "new: instructions/notes.txt: expected only .md files" in output
 
 
-def test_pin_one_alias_while_the_other_tracks_latest(
-    path: Path, repository: Repository
-) -> None:
-    repository.commit("Second")
-    repository.git("tag", "v2")
-    succeed("use", "work", "latest")
-    before = path.read_text()
-    succeed("use", "personal", "2")
-    assert path.read_text() == before.replace("version = 1 ", "version = 2 ")
-    personal, work, _ = load_project(Path.cwd()).config.sources.values()
-    assert isinstance(personal, GitSource) and isinstance(work, GitSource)
-    assert (personal.selector, work.selector) == (2, "latest")
-
-
 def test_use_replaces_selector_in_place(path: Path, repository: Repository) -> None:
     repository.git("branch", "dev")
+    repository.git("tag", "v1")
     commit = repository.git("rev-parse", "HEAD")
     original = path.read_text()
     for args, line, selector in (
         (["--branch", "dev"], 'branch = "dev"', Branch("dev")),
         (["--tag", "v1"], 'tag = "v1"', Tag("v1")),
         (["--commit", commit], f'commit = "{commit}"', Commit(commit)),
-        (["head"], 'version = "head"', "head"),
-        (["1"], "version = 1", 1),
+        (["latest"], 'version = "latest"', "latest"),
     ):
         succeed("use", "personal", *args)
-        assert path.read_text() == original.replace("version = 1", line)
+        assert path.read_text() == original.replace('version = "latest"', line)
         source = load_project(Path.cwd()).config.sources["personal"]
         assert isinstance(source, GitSource) and source.selector == selector
-
-
-def test_use_adds_missing_selector_before_next_comment(path: Path) -> None:
-    before = path.read_text()
-    succeed("use", "work", "head")
-    line = 'path = "examples/work"\n'
-    assert path.read_text() == before.replace(line, f'{line}version = "head"\n')
 
 
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (["personal", "7"], "personal: v7 not found. Available releases: v1"),
-        (["personal", "0"], "version: expected a positive integer"),
-        (["personal", "v1"], "version: expected a positive integer"),
+        (["personal", "4"], "version: expected 'latest'"),
         (["personal", "--branch", "gone"], "personal: branch gone not found"),
         (["personal", "--tag", "gone"], "personal: tag gone not found"),
         (["personal", "--commit", "9f2c1ab"], "commit: expected a full hash"),
@@ -184,7 +159,7 @@ def test_failed_use(path: Path, args: list[str], message: str) -> None:
     assert message in fail(path, "use", *args)
 
 
-@pytest.mark.parametrize("args", [[], ["1", "--branch", "main"]])
+@pytest.mark.parametrize("args", [[], ["latest", "--branch", "main"]])
 def test_use_requires_one_selector(path: Path, args: list[str]) -> None:
     before = path.read_bytes()
     code, _ = run("use", "personal", *args)
@@ -218,33 +193,6 @@ def test_remove_unknown_alias(path: Path) -> None:
     assert "gone: no such source" in fail(path, "remove", "gone")
 
 
-def test_versions_marks_selection(path: Path, repository: Repository) -> None:
-    first = repository.git("rev-parse", "v1")
-    second = repository.commit("Second")
-    repository.git("tag", "v10")
-    head = repository.commit("Third")
-    assert succeed("versions", "personal") == (
-        f"  v10   {second}\n* v1    {first}\n  head  {head}\n"
-    )
-    assert succeed("versions", "work") == (
-        f"* v10   {second} (latest)\n  v1    {first}\n  head  {head}\n"
-    )
-
-
-def test_versions_shows_other_selections(path: Path, repository: Repository) -> None:
-    first = repository.git("rev-parse", "v1")
-    succeed("use", "personal", "--branch", "main")
-    assert succeed("versions", "personal").endswith(f"* branch main  {first}\n")
-    succeed("use", "personal", "--commit", first)
-    assert succeed("versions", "personal").endswith(f"* commit  {first}\n")
-    path.write_text(path.read_text().replace(f'commit = "{first}"', "version = 5"))
-    assert succeed("versions", "personal").endswith("* v5    not found\n")
-
-
-def test_versions_rejects_local_source(path: Path) -> None:
-    assert "a local source has no versions" in fail(path, "versions", "dev")
-
-
 def test_missing_config_suggests_init(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -265,7 +213,7 @@ def test_remove_keeps_comment_touching_the_next_header(path: Path) -> None:
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        ('sources.a.git = "a"\nsources.a.version = 1\n', "rewrite dotted keys"),
+        ('sources.a.git = "a"\nsources.a.path = "b"\n', "rewrite dotted keys"),
         ('sources = { a = { git = "a" } }\n', "rewrite the inline table"),
     ],
 )
@@ -277,54 +225,63 @@ def test_add_rejects_layouts_it_cannot_extend(
     assert message in output
 
 
-def test_add_selects_a_version(root: Path, repository: Repository) -> None:
-    commit = repository.git("rev-parse", "HEAD")
-    for alias, args, selector in (
-        ("number", ["1"], 1),
-        ("head", ["head"], "head"),
-        ("branch", ["--branch", "main"], Branch("main")),
-        ("tag", ["--tag", "v1"], Tag("v1")),
-        ("commit", ["--commit", commit], Commit(commit)),
-    ):
-        succeed("add", alias, repository.url, *args, "--path", "examples/work")
-        source = load_project(root).config.sources[alias]
-        assert isinstance(source, GitSource) and source.selector == selector
-
-
 def test_add_rejects_two_selectors(path: Path, repository: Repository) -> None:
     before = path.read_bytes()
-    code, _ = run("add", "new", repository.url, "1", "--branch", "main")
+    code, _ = run("add", "new", repository.url, "--tag", "v1", "--branch", "main")
     assert code == 2
     assert path.read_bytes() == before
 
 
-def test_add_offers_head_without_releases(path: Path, repository: Repository) -> None:
-    repository.git("tag", "--delete", "v1")
-    commit = repository.git("rev-parse", "--short=7", "HEAD")
-    args = ("add", "new", repository.url, "--path", "examples/work")
-    before = path.read_bytes()
-    for answer in ("n\n", ""):  # Empty input is a script that cannot answer.
-        code, output = run(*args, answer=answer)
-        assert code == 1
-        assert f"no releases, but it has a valid suite at head ({commit})" in output
-        assert path.read_bytes() == before
-    code, output = run(*args, answer="\n")
-    assert code == 0, output
-    source = load_project(Path.cwd()).config.sources["new"]
-    assert isinstance(source, GitSource) and source.selector == "head"
+def test_add_selects_a_version(root: Path, repository: Repository) -> None:
+    repository.git("tag", "v1")
+    commit = repository.git("rev-parse", "HEAD")
+    for alias, option, value, selector in (
+        ("branch", "--branch", "main", Branch("main")),
+        ("tag", "--tag", "v1", Tag("v1")),
+        ("commit", "--commit", commit, Commit(commit)),
+    ):
+        succeed("add", alias, repository.url, option, value, "--path", "examples/work")
+        source = load_project(root).config.sources[alias]
+        assert isinstance(source, GitSource) and source.selector == selector
 
 
-def test_add_does_not_offer_head_for_an_invalid_suite(
+def test_pin_one_alias_while_the_other_follows_latest(
     path: Path, repository: Repository
 ) -> None:
-    repository.git("tag", "--delete", "v1")
-    output = fail(path, "add", "new", repository.url, "--path", "examples")
-    assert "expected an instructions/ or skills/" in output
-    assert "Follow head" not in output
+    before = path.read_text()
+    commit = repository.git("rev-parse", "HEAD")
+    assert succeed("pin", "personal") == f"personal is pinned to {commit}\n"
+    pinned = before.replace('version = "latest"', f'commit = "{commit}"')
+    assert path.read_text() == pinned
+    personal, work, _ = load_project(Path.cwd()).config.sources.values()
+    assert isinstance(personal, GitSource) and isinstance(work, GitSource)
+    assert (personal.selector, work.selector) == (Commit(commit), "latest")
+    succeed("pin", "personal")
+    assert path.read_text() == pinned
+    succeed("use", "personal", "latest")
+    assert path.read_text() == before
 
 
-def test_add_missing_release_does_not_offer_head(
+def test_pin_adds_missing_selector_before_next_comment(
     path: Path, repository: Repository
 ) -> None:
-    output = fail(path, "add", "new", repository.url, "7", "--path", "examples/work")
-    assert "v7 not found. Available releases: v1" in output
+    before = path.read_text()
+    succeed("pin", "work")
+    line = 'path = "examples/work"\n'
+    commit = repository.git("rev-parse", "HEAD")
+    assert path.read_text() == before.replace(line, f'{line}commit = "{commit}"\n')
+
+
+def test_pin_keeps_the_commit_of_a_branch(path: Path, repository: Repository) -> None:
+    repository.git("checkout", "--quiet", "-b", "dev")
+    commit = repository.commit("Work")
+    succeed("use", "personal", "--branch", "dev")
+    assert succeed("pin", "personal") == f"personal is pinned to {commit}\n"
+
+
+@pytest.mark.parametrize(
+    ("alias", "message"),
+    [("dev", "a local source has no versions"), ("gone", "gone: no such source")],
+)
+def test_failed_pin(path: Path, alias: str, message: str) -> None:
+    assert message in fail(path, "pin", alias)
