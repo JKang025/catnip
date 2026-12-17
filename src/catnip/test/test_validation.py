@@ -79,7 +79,9 @@ def test_local_source_accepts_sibling_directory() -> None:
 def test_invalid_targets(agents: object) -> None:
     with pytest.raises(ValueError):
         parse_skill(
-            "", {"name": "review", "description": "Review code", "agents": agents}
+            "review",
+            "",
+            {"name": "review", "description": "Review code", "agents": agents},
         )
 
 
@@ -90,7 +92,7 @@ def test_frontmatter_preserves_skill_metadata_and_filters_targets() -> None:
         "agents": ["claude"],
         "license": "MIT",
     }
-    skill = parse_skill("Review", data)
+    skill = parse_skill("review", "Review", data)
     assert skill.agents == frozenset({Agent.CLAUDE})
     assert skill.metadata == {"license": "MIT"}
     assert parse_instruction("comments.md", "", {}).agents == "all"
@@ -101,8 +103,24 @@ def test_frontmatter_preserves_skill_metadata_and_filters_targets() -> None:
 
 def test_invalid_frontmatter() -> None:
     with pytest.raises(ValueError, match="description"):
-        parse_skill("", {"name": "review"})
+        parse_skill("review", "", {"name": "review"})
     with pytest.raises(ValueError, match="unknown field"):
         parse_instruction("comments.md", "", {"agent": "codex"})
     with pytest.raises(ValueError, match="relative path"):
-        parse_skill("", {"name": "review", "description": "Review"}, ("../other",))
+        parse_skill(
+            "review", "", {"name": "review", "description": "Review"}, ("../other",)
+        )
+
+
+@pytest.mark.parametrize("name", ["a", "code-review", "0-9", "a" * 64])
+def test_skill_names(name: str) -> None:
+    data = {"name": name, "description": "Review"}
+    assert parse_skill("folder", "", data).name == name
+
+
+@pytest.mark.parametrize(
+    "name", ["Review", "-a", "a-", "a--b", "a_b", "a/b", "é", "a\n", "a" * 65, 1, None]
+)
+def test_invalid_skill_names(name: object) -> None:
+    with pytest.raises(ValueError, match="^name: "):
+        parse_skill("folder", "", {"name": name, "description": "Review"})

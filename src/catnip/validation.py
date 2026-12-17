@@ -104,18 +104,30 @@ def parse_config(value: object) -> ProjectConfig:
     return ProjectConfig(agents=agents, sources=sources)
 
 
+def _skill_name(value: object) -> str:
+    # Follows https://agentskills.io/specification.
+    name = _text(value, "name")
+    if len(name) > 64 or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name):
+        raise ValueError(
+            "name: expected 1 to 64 lowercase letters, digits, and single hyphens,"
+            f" not {name!r}"
+        )
+    return name
+
+
 def parse_instruction(path: str, body: str, frontmatter: object) -> Instruction:
-    data = _table(frontmatter, path)
-    _check_keys(data, {"agents"}, path)
+    data = _table(frontmatter, "frontmatter")
+    _check_keys(data, {"agents"}, "frontmatter")
     return Instruction(path=_relative(path, "path"), body=body, agents=_targets(data))
 
 
 def parse_skill(
-    body: str, frontmatter: object, resources: tuple[str, ...] = ()
+    path: str, body: str, frontmatter: object, resources: tuple[str, ...] = ()
 ) -> Skill:
-    data = _table(frontmatter, "skill")
+    data = _table(frontmatter, "frontmatter")
     return Skill(
-        name=_text(data.get("name"), "name"),
+        path=_relative(path, "path"),
+        name=_skill_name(data.get("name")),
         description=_text(data.get("description"), "description"),
         body=body,
         agents=_targets(data),
