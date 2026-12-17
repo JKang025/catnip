@@ -1,4 +1,4 @@
-# Phase 2 — Sources and releases
+# Phase 2 — Sources and versions
 
 Draft for review · [Implementation plan](implementation-plan.md) · [Model](model.md)
 
@@ -13,14 +13,14 @@ Phase 2 turns a source in `.catnip/config.toml` into parsed suites in memory. It
 | 3 | Skill layout | A skill is any folder under `skills/` that contains `SKILL.md`, at any depth. Skill patterns match that folder path, such as `python/*`. The compiler flattens output to `<agent dir>/<name>/`, using the frontmatter `name`, because agents only discover skills one level deep and the model never sees folders. |
 | 4 | Skill names | Follow the [Agent Skills spec](https://agentskills.io/specification): 1 to 64 characters of `a-z`, `0-9`, and `-`, with no leading or trailing hyphen and no `--`. Names are unique within a suite. Collisions between sources are reported in D10. |
 | 5 | Symlinks | Reject any symlink inside a suite, naming its path. Check out snapshots with `core.symlinks=false` as a backstop. This keeps a fetched link such as `notes.txt -> ~/.ssh/id_rsa` from being copied into the project. |
-| 6 | Selectors | A Git source sets at most one of `version`, `branch`, `tag`, or `commit`. With none set, it uses `version = "latest"`. `version` accepts a positive integer, `"latest"`, or `"head"`, where `head` means the default branch. `commit` must be a full hash. |
-| 7 | Release tags | Only `^v[1-9][0-9]*$` counts as a release, so `v01` and `v0.1.0` are ignored. Annotated tags use the commit from their peeled `^{}` line in `git ls-remote`, not the tag object. |
+| 6 | Selectors | Versions belong to the consumer. A Git source sets at most one of `version`, `branch`, `tag`, or `commit`. With none set, it uses `version = "latest"`, the newest commit on the default branch. `latest` is the only value of `version`. `commit` must be a full hash. |
+| 7 | No releases | Catnip gives tags no special meaning and keeps no release numbers, registry, or lockfile. Source repositories need no setup. To hold a version, `catnip pin` writes the current commit to the config. Annotated tags use the commit from their peeled `^{}` line in `git ls-remote`, not the tag object. |
 | 8 | Fetching | Fetch branches and tags by name with `--depth 1`, then confirm the commit matches what resolution saw. Fetch a commit by hash. If the server refuses, fetch all branches and tags, then check out the hash. |
 | 9 | Isolation | Each run fetches into a temporary directory that is deleted on exit, including on errors and Ctrl-C. Catnip never reads or changes the user's own clones. Git already runs as a subprocess, so a separate Python process is unnecessary. Disable hooks and submodules, and set `GIT_TERMINAL_PROMPT=0`. |
-| 10 | Edit commands before sync | Until D16 adds sync, `add` fetches and parses the suite before saving, and `use` confirms the selector resolves. PR descriptions state that the automatic sync arrives in D16. |
-| 11 | Explicit defaults | `add` writes `git`, `path` (`"."` for a root suite), `version = "latest"`, `instructions = ["**"]`, and `skills = ["*"]`. |
-| 12 | Local sources | A relative `local` path is relative to the project root. `use` on a local source fails with a hint. A local folder has no versions, but `git = "../shared-agents"` gives a local clone tags, branches, and commits. |
-| 13 | Test repos | A shared `conftest.py` fixture builds a temporary tagged repository from `examples/` and serves it over `file://`. Tests use real `git`, not mocks. |
+| 10 | Edit commands before sync | Until D16 adds sync, `add` fetches and parses the suite before saving, and `use` and `pin` confirm the selector resolves. PR descriptions state that the automatic sync arrives in D16. |
+| 11 | Explicit defaults | `add` writes `git`, `path` (`"."` for a root suite), the selector (`version = "latest"` unless given), `instructions = ["**"]`, and `skills = ["*"]`. |
+| 12 | Local sources | A relative `local` path is relative to the project root. `use` and `pin` on a local source fail with a hint. A local folder has no versions, but `git = "../shared-agents"` gives a local clone tags, branches, and commits. |
+| 13 | Test repos | A shared `conftest.py` fixture builds a temporary repository from `examples/` and serves it over `file://`. Tests use real `git`, not mocks. |
 
 ## D05 · Read suites from disk
 
@@ -44,7 +44,9 @@ def load_suite(root: Path) -> Suite: ...
 
 ## D06 · Fetch temporary Git snapshots
 
-Add `src/catnip/git.py`.
+Add `src/catnip/git.py` with the Git commands, and `src/catnip/snapshots.py` with `snapshots`. Keeping `snapshots` apart lets it use `refs.py` in D07, which itself imports `run_git`, without an import cycle.
+
+Make `latest` the only value of `version`, and remove `release` from `ResolvedSource`.
 
 ```python
 # Hardened environment, timeout, and stderr in errors.
@@ -63,19 +65,19 @@ A sync walks through these steps.
 
 1. Create a temporary directory.
 2. Run `git init` there, then `git fetch --depth 1 <url> <ref>`.
-3. Check out only the selected suite paths, with symlinks and hooks off.
-4. Yield a `ResolvedSource(alias, root, commit, release)` for each source.
+3. Reject symlinks listed in the commit, because a checkout with `core.symlinks=false` turns them into regular files. Check out only the selected suite paths, with symlinks and hooks off.
+4. Yield a `ResolvedSource(alias, root, commit)` for each source.
 5. Delete the directory on exit.
 
-Sources that share a URL and commit share one fetch. A missing suite reports alias, path, and revision, such as `personal: examples/personal not found at 9f2c1ab (v4)`. Local sources resolve to their directory, relative to the project root.
+Sources that share a URL and commit share one fetch. A missing suite reports alias, path, and revision, such as `personal: examples/personal not found at 9f2c1ab (latest)`. Local sources resolve to their directory, relative to the project root.
 
-Until D07, `ref` is passed in directly.
+Until D07, every Git source follows `latest`.
 
 **Tests:** read two suites from one repository with one fetch. Check that the temporary directory is gone after normal exit and after an exception. Check that a missing path names alias, path, and commit. Cover fetch by branch, by tag, and by commit, including the fallback when a fetch by hash is refused.
 
-## D07 · Resolve releases and refs
+## D07 · Resolve latest, branches, tags, and commits
 
-Update `models.py` and `validation.py` for the selector keys, and add `src/catnip/releases.py`.
+Update `models.py` and `validation.py` for the selector keys, and add `src/catnip/refs.py`.
 
 ```python
 @dataclass(frozen=True)
@@ -94,41 +96,35 @@ class Commit:
 
 
 # The type of GitSource.selector.
-type Selector = int | Literal["latest", "head"] | Branch | Tag | Commit
+type Selector = Literal["latest"] | Branch | Tag | Commit
 
 
-# Maps each release number to its commit.
-def list_releases(url: str) -> dict[int, str]: ...
-
-
-# Returns the ref to fetch, the commit, and the release number, if any.
+# Returns the ref to fetch and the commit it should produce.
 def resolve(url: str, selector: Selector) -> Resolved: ...
 ```
 
 - Run `git ls-remote` once per URL per run, and parse peeled tag lines.
-- `latest` picks the highest release number. If there are no releases, the error suggests `head`.
-- A missing pin lists the available releases.
-- `head` resolves the remote's `HEAD`.
-- Wire `resolve` into `snapshots`.
-- Update `docs/model.md` validation errors and examples as needed.
+- `latest` resolves the remote's `HEAD`.
+- A commit resolves to itself. Only fetching it proves that it exists.
+- Wire `resolve` into `snapshots`, and share one fetch between sources that resolve to the same commit.
 
-**Tests:** in the fixture repository, tag v9 and v10 at different commits and add `v0.1.0` and `v01`, then check that `latest` resolves to v10. Pin `personal` to v9 while `work` tracks latest, and check that the two suites come from different commits. Check annotated and lightweight tags, and that config validation rejects two selector keys and short hashes.
+**Tests:** pin `personal` to an older commit while `work` follows latest, and check that the two suites come from different commits. Check annotated and lightweight tags, missing refs, and that config validation rejects two selector keys, short hashes, and release numbers.
 
-## D08 · `versions`, `add`, `remove`, `use`
+## D08 · `add`, `remove`, `use`, `pin`
 
 Add CLI commands and config helpers built on `edit_config`.
 
 ```text
-catnip versions <alias>
-catnip add <alias> <git-url> [--path P]
+catnip add <alias> <git-url> [--path P] [--branch B | --tag T | --commit C]
 catnip remove <alias>
-catnip use <alias> (<N> | latest | head | --branch B | --tag T | --commit C)
+catnip use <alias> (latest | --branch B | --tag T | --commit C)
+catnip pin <alias>
 ```
 
-- `versions` lists releases with commits, newest first, then `head`, and marks the current selection.
 - `add` appends the source, keeping composition order, and writes explicit defaults. Before saving, it fetches and parses the suite. It rejects an alias that is already in use. When `[sources]` is missing, create it with `tomlkit.table(is_super_table=True)` so that no empty `[sources]` header is written.
 - `remove` rejects an unknown alias.
 - `use` replaces any selector key with the new one after it resolves, and rejects local sources.
+- `pin` replaces the selector with the commit it resolves to now. `catnip use <alias> latest` undoes it.
 - None of these commands sync yet. Say so in the PR.
 
-**Tests:** pin one alias while the other tracks latest. Check that comments and unrelated keys survive each command. Check that a failed `add` or `use` leaves the file byte for byte unchanged, that `versions` output matches, and that `add` writes the first source under `[sources.<alias>]` without a bare `[sources]` header.
+**Tests:** pin one alias while the other follows latest. Check that comments and unrelated keys survive each command. Check that a failed command leaves the file byte for byte unchanged, and that `add` writes the first source under `[sources.<alias>]` without a bare `[sources]` header.
