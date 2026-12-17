@@ -4,6 +4,7 @@ import re
 from pathlib import Path, PurePosixPath
 
 from catnip.models import (
+    LOCAL_ALIAS,
     SECTIONS,
     Agent,
     Agents,
@@ -116,6 +117,10 @@ def parse_config(value: object) -> ProjectConfig:
     for alias, source in _table(data.get("sources", {}), "sources").items():
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", alias):
             raise ValueError(f"Invalid source alias {alias!r}")
+        if alias.lower() == LOCAL_ALIAS:
+            raise ValueError(
+                f"Invalid source alias {alias!r}: reserved for .catnip/ content"
+            )
         try:
             sources[alias] = _source(source)
         except ValueError as error:

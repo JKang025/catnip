@@ -61,7 +61,7 @@ def load_sources(
 
 
 def compose(
-    agents: Agents, suites: Iterable[SelectedSuite]
+    agents: Agents, suites: Sequence[SelectedSuite]
 ) -> dict[Agent, Composition]: ...
 ```
 
