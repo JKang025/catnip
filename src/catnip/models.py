@@ -17,6 +17,9 @@ class Agent(StrEnum):
 # The folders of a suite. Each holds one kind of content.
 SECTIONS = ("instructions", "rules", "skills")
 
+# Names the project's own content in messages and generated paths.
+LOCAL_ALIAS = "local"
+
 type Agents = frozenset[Agent]
 type Targets = Literal["all"] | Agents
 
@@ -129,6 +132,33 @@ class Suite:
     instructions: tuple[Instruction, ...] = ()
     rules: tuple[Rule, ...] = ()
     skills: tuple[Skill, ...] = ()
+
+
+@dataclass(frozen=True, kw_only=True)
+class SelectedSuite:
+    """The parts of one source that the project uses."""
+
+    alias: str
+    root: Path
+    suite: Suite
+
+
+@dataclass(frozen=True, kw_only=True)
+class Sourced[T: (Instruction, Rule, Skill)]:
+    """An item with the source it came from."""
+
+    alias: str
+    root: Path
+    item: T
+
+
+@dataclass(frozen=True, kw_only=True)
+class Composition:
+    """Everything one agent gets, in order."""
+
+    instructions: tuple[Sourced[Instruction], ...] = ()
+    rules: tuple[Sourced[Rule], ...] = ()
+    skills: tuple[Sourced[Skill], ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)

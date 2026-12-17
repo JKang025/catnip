@@ -53,7 +53,7 @@ def test_invalid_selector(selector: object) -> None:
         parse_config({"sources": {"work": {"git": "repo", "version": selector}}})
 
 
-@pytest.mark.parametrize("alias", ["", "my suite", "../root", "-x"])
+@pytest.mark.parametrize("alias", ["", "my suite", "../root", "-x", "local", "Local"])
 def test_invalid_alias(alias: str) -> None:
     with pytest.raises(ValueError, match="alias"):
         parse_config({"sources": {alias: {"git": "repo"}}})
