@@ -112,7 +112,7 @@ def add_source(
             **selector,
             "instructions": ["**"],
             "rules": ["**"],
-            "skills": ["*"],
+            "skills": ["**"],
         }
         candidate = parse_config({"sources": {alias: settings}})
         with snapshots(replace(project, config=candidate)) as (resolved,):

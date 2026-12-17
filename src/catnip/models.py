@@ -46,7 +46,10 @@ class Selection:
 
     instructions: tuple[str, ...] = ("**",)
     rules: tuple[str, ...] = ("**",)
-    skills: tuple[str, ...] = ("*",)
+    skills: tuple[str, ...] = ("**",)
+    exclude_instructions: tuple[str, ...] = ()
+    exclude_rules: tuple[str, ...] = ()
+    exclude_skills: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
