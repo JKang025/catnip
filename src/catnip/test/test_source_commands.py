@@ -82,6 +82,7 @@ git = "{repository.url}"
 path = "examples/personal"
 version = "latest"
 instructions = ["**"]
+rules = ["**"]
 skills = ["*"]
 """
     )
@@ -110,7 +111,7 @@ def test_add_root_suite(root: Path, repository: Repository) -> None:
         ("bad alias", "examples/personal", "Invalid source alias"),
         ("new", "../outside", "relative path"),
         ("new", "gone", "new: gone not found at"),
-        ("new", "examples", "new: suite: expected an instructions/ or skills/"),
+        ("new", "examples", "new: suite: expected an instructions/, rules/,"),
     ],
 )
 def test_failed_add(

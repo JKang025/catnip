@@ -4,7 +4,8 @@ agents = ["codex", "claude", "gemini"]
 git = "https://github.com/JKang025/catnip.git"
 path = "examples/personal"
 version = "latest"
-instructions = ["general/**", "languages/python.md"]
+instructions = ["general/**"]
+rules = ["languages/python.md"]
 skills = ["*"]
 
 [sources.work]
@@ -12,4 +13,5 @@ git = "https://github.com/JKang025/catnip.git"
 path = "examples/work"
 version = "latest"
 instructions = ["**"]
+rules = ["**"]
 skills = ["*"]

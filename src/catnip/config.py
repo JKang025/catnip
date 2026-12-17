@@ -10,7 +10,7 @@ from tomlkit.exceptions import ParseError
 from tomlkit.items import AbstractTable, InlineTable, Table
 from tomlkit.toml_document import TOMLDocument
 
-from catnip.models import Agent, Project, ProjectConfig
+from catnip.models import SECTIONS, Agent, Project, ProjectConfig
 from catnip.validation import SELECTOR_KEYS, parse_config
 
 
@@ -43,13 +43,13 @@ def initialize(root: Path) -> Path:
     """Create missing project inputs without replacing existing files."""
     directory = root / ".catnip"
     path = directory / "config.toml"
-    for entry in (directory, path, directory / "instructions", directory / "skills"):
+    for entry in (directory, path, *(directory / name for name in SECTIONS)):
         if entry.is_symlink():
             raise ConfigError(f"Refusing to initialize through symlink {entry}")
     directory.mkdir(exist_ok=True)
     if path.exists():
         load_project(root)
-    for name in ("instructions", "skills"):
+    for name in SECTIONS:
         (directory / name).mkdir(exist_ok=True)
     if not path.exists():
         with path.open("x", encoding="utf-8") as stream:

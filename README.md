@@ -1,7 +1,7 @@
 # Catnip
 
-Catnip is a Python CLI for sharing coding agent instructions and skills across
-projects. The [model](docs/model.md) describes the intended behavior and the
+Catnip is a Python CLI for sharing coding agent instructions, rules, and skills
+across projects. The [model](docs/model.md) describes the intended behavior and the
 [implementation plan](docs/implementation-plan.md) tracks each review step.
 
 ## Development
@@ -33,9 +33,19 @@ inputs for development. Generating agent files is planned.
 
 Run `uv tool install --editable .` from this checkout. In the project where
 you want to use Catnip, run `catnip init`. This creates `.catnip/config.toml`
-with all three agents enabled and empty `instructions/` and `skills/` directories
-under `.catnip/`. Repeat the command to restore missing directories. Existing
+with all three agents enabled and empty `instructions/`, `rules/`, and `skills/`
+directories under `.catnip/`. Repeat the command to restore missing directories. Existing
 configuration and local content are preserved. Initialization works offline.
+
+## Write instructions, rules, and skills
+
+- **Instructions** always load. Put Markdown files in `instructions/`.
+- **Rules** load when an agent works on matching files. Put Markdown files in
+  `rules/` and list the files in frontmatter, such as `paths: ["**/*.py"]`.
+- **Skills** load for a task. Put a folder with a `SKILL.md` in `skills/`.
+
+All three can be grouped in folders, and work the same in a shared suite and in
+your project's `.catnip/`.
 
 ## Choose sources and versions
 
