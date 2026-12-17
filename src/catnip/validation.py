@@ -57,10 +57,11 @@ def _targets(data: dict[str, object]) -> Targets:
     return "all" if value == "all" else _agents(value)
 
 
-def _version(value: object) -> Version:
-    if value == "latest":
-        return value
-    raise ValueError("version: expected 'latest'")
+def _commit(value: object) -> Commit:
+    sha = _text(value, "commit").lower()
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("commit: expected a full hash of 40 hexadecimal digits")
+    return Commit(sha)
 
 
 def parse_selector(data: dict[str, object]) -> Selector:
@@ -74,7 +75,12 @@ def parse_selector(data: dict[str, object]) -> Selector:
         return Tag(_text(data["tag"], "tag"))
     if "commit" in data:
         return _commit(data["commit"])
-    return _version(data.get("version", "latest"))
+    if data.get("version", "latest") != "latest":
+        raise ValueError(
+            "version: expected 'latest'. Select anything else with branch, tag,"
+            " or commit"
+        )
+    return "latest"
 
 
 def _patterns(value: object, field: str) -> tuple[str, ...]:

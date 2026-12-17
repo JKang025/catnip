@@ -1,6 +1,5 @@
 """Resolve version selectors against a remote repository's refs."""
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
@@ -12,14 +11,11 @@ from typing import assert_never
 from catnip.git import GitError, run_git
 from catnip.models import Branch, Commit, Selector, Tag
 
-RELEASE = re.compile(r"refs/tags/v([1-9][0-9]*)")
-
 
 @dataclass(frozen=True, kw_only=True)
 class Resolved:
     ref: str
     commit: str
-    release: int | None = None
 
 
 @cache
@@ -35,43 +31,18 @@ def _remote_refs(url: str) -> Mapping[str, str]:
     return MappingProxyType(refs)
 
 
-def list_releases(url: str) -> dict[int, str]:
-    """Map each release number to its commit."""
-    return {
-        int(match[1]): commit
-        for name, commit in _remote_refs(url).items()
-        if (match := RELEASE.fullmatch(name))
-    }
-
-
 def describe(selector: Selector) -> str:
     match selector:
-        case int():
-            return f"v{selector}"
+        case "latest":
+            return selector
         case Branch(name):
             return f"branch {name}"
         case Tag(name):
             return f"tag {name}"
         case Commit(sha):
-            return f"commit {sha}"
-        case "latest" | "head":
-            return selector
+            return f"commit {sha[:7]}"
         case _:
             assert_never(selector)
-
-
-def _resolve_release(url: str, number: int | None) -> Resolved:
-    """Resolve a pinned release, or the highest one for None."""
-    releases = list_releases(url)
-    if not releases:
-        raise GitError(
-            "no release tags such as v1 found. Select head to follow the default branch"
-        )
-    number = max(releases) if number is None else number
-    if number not in releases:
-        available = ", ".join(f"v{item}" for item in sorted(releases, reverse=True))
-        raise GitError(f"v{number} not found. Available releases: {available}")
-    return Resolved(ref=f"refs/tags/v{number}", commit=releases[number], release=number)
 
 
 def resolve(url: str, selector: Selector) -> Resolved:
@@ -81,20 +52,18 @@ def resolve(url: str, selector: Selector) -> Resolved:
     """
     match selector:
         case "latest":
-            return _resolve_release(url, None)
-        case int():
-            return _resolve_release(url, selector)
-        case Commit(sha):
-            return Resolved(ref=sha, commit=sha)
-        case "head":
             ref = "HEAD"
         case Branch(name):
             ref = f"refs/heads/{name}"
         case Tag(name):
             ref = f"refs/tags/{name}"
+        case Commit(sha):
+            return Resolved(ref=sha, commit=sha)
         case _:
             assert_never(selector)
     commit = _remote_refs(url).get(ref)
     if commit is None:
+        if selector == "latest":
+            raise GitError("the repository has no commits on its default branch")
         raise GitError(f"{describe(selector)} not found")
     return Resolved(ref=ref, commit=commit)

@@ -14,8 +14,6 @@ class Agent(StrEnum):
     GEMINI = "gemini"
 
 
-# The newest commit on the default branch.
-type Version = Literal["latest"]
 type Agents = frozenset[Agent]
 type Targets = Literal["all"] | Agents
 
@@ -35,8 +33,8 @@ class Commit:
     sha: str
 
 
-# A number is a release. "head" is the default branch.
-type Selector = int | Literal["latest", "head"] | Branch | Tag | Commit
+# "latest" is the newest commit on the default branch. Only Commit never moves.
+type Selector = Literal["latest"] | Branch | Tag | Commit
 
 
 @dataclass(frozen=True, kw_only=True)

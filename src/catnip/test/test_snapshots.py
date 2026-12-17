@@ -4,7 +4,7 @@ import pytest
 
 from catnip.git import GitError
 from catnip.models import Branch, Commit, GitSource, LocalSource, Project, ProjectConfig
-from catnip.releases import resolve
+from catnip.refs import resolve
 from catnip.snapshots import snapshots
 from catnip.suite import load_suite
 from catnip.test.repository import Repository
@@ -79,7 +79,10 @@ def test_missing_suite_names_alias_path_and_revision(
 
 def test_failed_fetch_names_alias(tmp_path: Path) -> None:
     config = project(tmp_path, work=GitSource(git="missing"))
-    with pytest.raises(GitError, match="^work: git fetch failed"), snapshots(config):
+    with (
+        pytest.raises(GitError, match="^work: git ls-remote failed"),
+        snapshots(config),
+    ):
         pass
 
 
@@ -90,21 +93,24 @@ def test_missing_local_directory(tmp_path: Path) -> None:
         pass
 
 
-def test_suites_from_different_commits(repository: Repository, tmp_path: Path) -> None:
-    first = repository.git("rev-parse", "v1")
-    repository.git("tag", "v9", "v1")
-    added = repository.root / "examples/work/instructions/new.md"
-    added.write_text("New")
-    latest = repository.commit("Add instruction")
-    repository.git("tag", "v10")
+def test_pin_one_suite_while_the_other_follows_latest(
+    repository: Repository, tmp_path: Path
+) -> None:
+    pinned = repository.git("rev-parse", "HEAD")
+    for suite in ("personal", "work"):
+        added = repository.root / f"examples/{suite}/instructions/new.md"
+        added.write_text("New")
+    latest = repository.commit("Add instructions")
     config = project(
         tmp_path,
-        personal=GitSource(git=repository.url, path="examples/personal", selector=9),
+        personal=GitSource(
+            git=repository.url, path="examples/personal", selector=Commit(pinned)
+        ),
         work=GitSource(git=repository.url, path="examples/work"),
     )
     with snapshots(config) as (personal, work):
-        assert (personal.commit, personal.release) == (first, 9)
-        assert (work.commit, work.release) == (latest, 10)
+        assert (personal.commit, work.commit) == (pinned, latest)
+        assert not (personal.root / "instructions/new.md").exists()
         assert (work.root / "instructions/new.md").is_file()
 
 
@@ -120,14 +126,13 @@ def test_selectors_for_one_commit_share_one_fetch(
     )
     with snapshots(config) as resolved:
         assert len({item.root for item in resolved}) == 1
-        assert [item.release for item in resolved] == [1, None, None]
 
 
 def test_reports_ref_that_moves_after_resolution(
     repository: Repository, tmp_path: Path
 ) -> None:
-    resolve(repository.url, "head")
+    resolve(repository.url, "latest")
     repository.commit("Later")
-    config = project(tmp_path, work=GitSource(git=repository.url, selector="head"))
+    config = project(tmp_path, work=GitSource(git=repository.url))
     with pytest.raises(GitError, match="^work: HEAD moved"), snapshots(config):
         pass

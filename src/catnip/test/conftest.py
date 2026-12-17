@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from catnip import releases
+from catnip import refs
 from catnip.test.repository import Repository
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "examples"
@@ -23,7 +23,7 @@ def isolated_git(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def fresh_refs() -> None:
     """Give each test the empty ref cache of a new process."""
-    releases._remote_refs.cache_clear()
+    refs._remote_refs.cache_clear()
 
 
 @pytest.fixture
