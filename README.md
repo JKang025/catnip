@@ -49,6 +49,9 @@ catnip use work --branch dev
 catnip remove work
 ```
 
+`add` follows the latest release unless you give a version, such as `head` or
+`--branch dev`. If the repository has no releases, it offers to follow `head`.
+
 `add` and `use` check the suite or version before saving. A failed command leaves
 `.catnip/config.toml` unchanged. These commands do not generate agent files yet.
 

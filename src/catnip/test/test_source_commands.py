@@ -46,8 +46,8 @@ def path(root: Path, repository: Repository) -> Path:
     return path
 
 
-def run(*args: str) -> tuple[int, str]:
-    result = CliRunner().invoke(app, args)
+def run(*args: str, answer: str = "") -> tuple[int, str]:
+    result = CliRunner().invoke(app, args, input=answer)
     return result.exit_code, result.output
 
 
@@ -69,8 +69,9 @@ def fail(path: Path, *args: str) -> str:
 def test_add_writes_first_source_with_defaults(
     root: Path, repository: Repository
 ) -> None:
+    commit = repository.git("rev-parse", "--short=7", "v1")
     output = succeed("add", "personal", repository.url, "--path", "examples/personal")
-    assert output == "Added personal at v1\n"
+    assert output == f"Added personal at v1 ({commit})\n"
     assert (
         (root / ".catnip/config.toml").read_text()
         == f"""\
@@ -274,3 +275,56 @@ def test_add_rejects_layouts_it_cannot_extend(
     path.write_text(text)
     output = fail(path, "add", "b", repository.url, "--path", "examples/work")
     assert message in output
+
+
+def test_add_selects_a_version(root: Path, repository: Repository) -> None:
+    commit = repository.git("rev-parse", "HEAD")
+    for alias, args, selector in (
+        ("number", ["1"], 1),
+        ("head", ["head"], "head"),
+        ("branch", ["--branch", "main"], Branch("main")),
+        ("tag", ["--tag", "v1"], Tag("v1")),
+        ("commit", ["--commit", commit], Commit(commit)),
+    ):
+        succeed("add", alias, repository.url, *args, "--path", "examples/work")
+        source = load_project(root).config.sources[alias]
+        assert isinstance(source, GitSource) and source.selector == selector
+
+
+def test_add_rejects_two_selectors(path: Path, repository: Repository) -> None:
+    before = path.read_bytes()
+    code, _ = run("add", "new", repository.url, "1", "--branch", "main")
+    assert code == 2
+    assert path.read_bytes() == before
+
+
+def test_add_offers_head_without_releases(path: Path, repository: Repository) -> None:
+    repository.git("tag", "--delete", "v1")
+    commit = repository.git("rev-parse", "--short=7", "HEAD")
+    args = ("add", "new", repository.url, "--path", "examples/work")
+    before = path.read_bytes()
+    for answer in ("n\n", ""):  # Empty input is a script that cannot answer.
+        code, output = run(*args, answer=answer)
+        assert code == 1
+        assert f"no releases, but it has a valid suite at head ({commit})" in output
+        assert path.read_bytes() == before
+    code, output = run(*args, answer="\n")
+    assert code == 0, output
+    source = load_project(Path.cwd()).config.sources["new"]
+    assert isinstance(source, GitSource) and source.selector == "head"
+
+
+def test_add_does_not_offer_head_for_an_invalid_suite(
+    path: Path, repository: Repository
+) -> None:
+    repository.git("tag", "--delete", "v1")
+    output = fail(path, "add", "new", repository.url, "--path", "examples")
+    assert "expected an instructions/ or skills/" in output
+    assert "Follow head" not in output
+
+
+def test_add_missing_release_does_not_offer_head(
+    path: Path, repository: Repository
+) -> None:
+    output = fail(path, "add", "new", repository.url, "7", "--path", "examples/work")
+    assert "v7 not found. Available releases: v1" in output
