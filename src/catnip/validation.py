@@ -4,6 +4,7 @@ import re
 from pathlib import Path, PurePosixPath
 
 from catnip.models import (
+    SECTIONS,
     Agent,
     Agents,
     Branch,
@@ -12,6 +13,7 @@ from catnip.models import (
     Instruction,
     LocalSource,
     ProjectConfig,
+    Rule,
     Selector,
     Skill,
     Tag,
@@ -91,14 +93,16 @@ def _patterns(value: object, field: str) -> tuple[str, ...]:
 
 def _source(value: object) -> GitSource | LocalSource:
     data = _table(value, "source")
-    patterns = {"instructions", "skills"}
+    patterns = set(SECTIONS)
     instructions = _patterns(data.get("instructions", ["**"]), "instructions")
+    rules = _patterns(data.get("rules", ["**"]), "rules")
     skills = _patterns(data.get("skills", ["*"]), "skills")
     if "local" in data:
         _check_keys(data, patterns | {"local"}, "source")
         return LocalSource(
             local=Path(_text(data["local"], "local")),
             instructions=instructions,
+            rules=rules,
             skills=skills,
         )
     _check_keys(data, patterns | {"git", "path", *SELECTOR_KEYS}, "source")
@@ -107,6 +111,7 @@ def _source(value: object) -> GitSource | LocalSource:
         path=_relative(data.get("path", "."), "path"),
         selector=parse_selector(data),
         instructions=instructions,
+        rules=rules,
         skills=skills,
     )
 
@@ -139,8 +144,26 @@ def _skill_name(value: object) -> str:
 
 def parse_instruction(path: str, body: str, frontmatter: object) -> Instruction:
     data = _table(frontmatter, "frontmatter")
+    if "paths" in data:
+        raise ValueError("paths: instructions always load. Move this file to rules/")
     _check_keys(data, {"agents"}, "frontmatter")
     return Instruction(path=_relative(path, "path"), body=body, agents=_targets(data))
+
+
+def parse_rule(path: str, body: str, frontmatter: object) -> Rule:
+    data = _table(frontmatter, "frontmatter")
+    _check_keys(data, {"agents", "paths"}, "frontmatter")
+    if not data.get("paths"):
+        raise ValueError(
+            "paths: expected a list of the files this rule applies to. To always"
+            " load it, move it to instructions/"
+        )
+    return Rule(
+        path=_relative(path, "path"),
+        body=body,
+        paths=_patterns(data["paths"], "paths"),
+        agents=_targets(data),
+    )
 
 
 def parse_skill(

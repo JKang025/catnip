@@ -15,8 +15,8 @@ def test_init_creates_default_consumer(
     result = CliRunner().invoke(app, ["init"])
     assert result.exit_code == 0
     assert load_project(tmp_path).config == ProjectConfig()
-    assert (tmp_path / ".catnip/instructions").is_dir()
-    assert (tmp_path / ".catnip/skills").is_dir()
+    for name in ("instructions", "rules", "skills"):
+        assert (tmp_path / ".catnip" / name).is_dir()
 
 
 def test_repeat_init_preserves_input_and_repairs_missing_directory(
@@ -27,11 +27,13 @@ def test_repeat_init_preserves_input_and_repairs_missing_directory(
     path.write_text(existing)
     note = path.parent / "instructions/project.md"
     note.write_text("Project rules")
-    (path.parent / "skills").rmdir()
+    for name in ("rules", "skills"):
+        (path.parent / name).rmdir()
     initialize(tmp_path)
     assert path.read_text() == existing
     assert note.read_text() == "Project rules"
-    assert (path.parent / "skills").is_dir()
+    for name in ("rules", "skills"):
+        assert (path.parent / name).is_dir()
 
 
 def test_edit_preserves_other_toml(tmp_path: Path) -> None:

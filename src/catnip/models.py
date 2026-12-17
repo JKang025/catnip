@@ -14,6 +14,9 @@ class Agent(StrEnum):
     GEMINI = "gemini"
 
 
+# The folders of a suite. Each holds one kind of content.
+SECTIONS = ("instructions", "rules", "skills")
+
 type Agents = frozenset[Agent]
 type Targets = Literal["all"] | Agents
 
@@ -39,9 +42,10 @@ type Selector = Literal["latest"] | Branch | Tag | Commit
 
 @dataclass(frozen=True, kw_only=True)
 class Selection:
-    """Patterns relative to the instructions and skills directories."""
+    """Patterns relative to the directory of each kind of content."""
 
     instructions: tuple[str, ...] = ("**",)
+    rules: tuple[str, ...] = ("**",)
     skills: tuple[str, ...] = ("*",)
 
 
@@ -84,8 +88,20 @@ class ResolvedSource:
 
 @dataclass(frozen=True, kw_only=True)
 class Instruction:
+    """Markdown that an agent always loads."""
+
     path: str
     body: str
+    agents: Targets = "all"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Rule:
+    """Markdown that an agent loads when working on files that match paths."""
+
+    path: str
+    body: str
+    paths: tuple[str, ...]
     agents: Targets = "all"
 
 
@@ -108,6 +124,7 @@ class Skill:
 @dataclass(frozen=True, kw_only=True)
 class Suite:
     instructions: tuple[Instruction, ...] = ()
+    rules: tuple[Rule, ...] = ()
     skills: tuple[Skill, ...] = ()
 
 

@@ -65,7 +65,9 @@ def test_failure_includes_git_message(tmp_path: Path, into: Path) -> None:
         fetch_snapshot((tmp_path / "missing").as_uri(), "HEAD", PATHS, into)
 
 
-@pytest.mark.parametrize("path", ["instructions/link.md", "skills/code-review/key"])
+@pytest.mark.parametrize(
+    "path", ["instructions/link.md", "rules/link.md", "skills/code-review/key"]
+)
 @pytest.mark.parametrize("suite", [".", "examples/personal"])
 def test_rejects_symlink_in_suite(
     repository: Repository, into: Path, path: str, suite: str
