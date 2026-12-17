@@ -3,13 +3,13 @@ agents = ["codex", "claude", "gemini"]
 [sources.personal]
 git = "https://github.com/JKang025/catnip.git"
 path = "examples/personal"
-version = "head"
+version = "latest"
 instructions = ["general/**", "languages/python.md"]
 skills = ["*"]
 
 [sources.work]
 git = "https://github.com/JKang025/catnip.git"
 path = "examples/work"
-version = "head"
+version = "latest"
 instructions = ["**"]
 skills = ["*"]
