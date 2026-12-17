@@ -1,13 +1,73 @@
-"""Command line interface for Catnip."""
+"""Command-line entry point for Catnip."""
 
-from importlib.metadata import version
+from collections.abc import Generator
+from contextlib import contextmanager
+from dataclasses import replace
+from importlib.metadata import version as installed_version
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Annotated
 
 import typer
 
-from catnip.config import ConfigError, initialize
+from catnip import config
+from catnip.config import ConfigError, initialize, load_project
+from catnip.git import GitError, fetch_snapshot, remote_url
+from catnip.models import Commit, GitSource, Project, Selector
+from catnip.refs import describe, resolve
+from catnip.snapshots import snapshots
+from catnip.suite import SuiteError, load_suite
+from catnip.validation import parse_config, parse_selector
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
+
+Alias = Annotated[str, typer.Argument(help="Name of the source in this project.")]
+BranchOption = Annotated[str | None, typer.Option(help="Follow a branch.")]
+TagOption = Annotated[str | None, typer.Option(help="Select a tag by name.")]
+CommitOption = Annotated[
+    str | None, typer.Option(help="Select a commit by its full hash.")
+]
+
+
+@contextmanager
+def _reporting(action: str) -> Generator[None, None, None]:
+    """Print expected failures without a traceback and exit with status 1."""
+    try:
+        yield
+    except (ValueError, OSError) as error:
+        typer.echo(f"Cannot {action}: {error}", err=True)
+        raise typer.Exit(1) from error
+
+
+def _selector_settings(
+    version: str | None, branch: str | None, tag: str | None, commit: str | None
+) -> dict[str, object]:
+    """Return the selector key given on the command line, defaulting to none."""
+    options = {"version": version, "branch": branch, "tag": tag, "commit": commit}
+    given: dict[str, object] = {
+        key: value for key, value in options.items() if value is not None
+    }
+    if len(given) > 1:
+        raise typer.BadParameter("give only one version, branch, tag, or commit")
+    return given
+
+
+def _revision(selector: Selector, commit: str) -> str:
+    label = describe(selector)
+    return label if isinstance(selector, Commit) else f"{label} ({commit[:7]})"
+
+
+def _git_source(project: Project, alias: str) -> tuple[GitSource, str]:
+    """Return a Git source and the URL to reach it from any directory."""
+    source = project.config.sources.get(alias)
+    if source is None:
+        raise ConfigError(f"{alias}: no such source in .catnip/config.toml")
+    if not isinstance(source, GitSource):
+        raise ConfigError(
+            f"{alias}: a local source has no versions. To select one, replace local"
+            " with git and the path of a clone"
+        )
+    return source, remote_url(project.root, source.git)
 
 
 @app.callback()
@@ -18,15 +78,105 @@ def main() -> None:
 @app.command("version")
 def show_version() -> None:
     """Print the installed CLI version."""
-    typer.echo(version("catnip"))
+    typer.echo(installed_version("catnip"))
 
 
 @app.command("init")
 def init_project() -> None:
     """Initialize the current directory as a Catnip consumer."""
-    try:
+    with _reporting("initialize Catnip"):
         path = initialize(Path.cwd())
-    except (ConfigError, OSError) as error:
-        typer.echo(f"Cannot initialize Catnip: {error}", err=True)
-        raise typer.Exit(1) from error
     typer.echo(f"Catnip project ready at {path}")
+
+
+@app.command("add")
+def add_source(
+    alias: Alias,
+    git_url: Annotated[str, typer.Argument(help="URL or path of a Git repository.")],
+    path: Annotated[
+        str, typer.Option(help="Directory of the suite in the repository.")
+    ] = ".",
+    branch: BranchOption = None,
+    tag: TagOption = None,
+    commit: CommitOption = None,
+) -> None:
+    """Add a suite from a Git repository, following its default branch."""
+    selector = _selector_settings(None, branch, tag, commit) or {"version": "latest"}
+    with _reporting("add the source"):
+        project = load_project(Path.cwd())
+        if alias in project.config.sources:
+            raise ConfigError(f"{alias}: this alias is already in use")
+        settings = {
+            "git": git_url,
+            "path": path,
+            **selector,
+            "instructions": ["**"],
+            "skills": ["*"],
+        }
+        candidate = parse_config({"sources": {alias: settings}})
+        with snapshots(replace(project, config=candidate)) as (resolved,):
+            try:
+                load_suite(resolved.root)
+            except SuiteError as error:
+                raise SuiteError(f"{alias}: {error}") from error
+        config.add_source(project.root, alias, settings)
+    revision = _revision(parse_selector(selector), resolved.commit or "")
+    typer.echo(f"Added {alias} at {revision}")
+
+
+@app.command("remove")
+def remove_source(alias: Alias) -> None:
+    """Remove a source from the project."""
+    with _reporting("remove the source"):
+        project = load_project(Path.cwd())
+        if alias not in project.config.sources:
+            raise ConfigError(f"{alias}: no such source in .catnip/config.toml")
+        config.remove_source(project.root, alias)
+    typer.echo(f"Removed {alias}")
+
+
+@app.command("use")
+def use_version(
+    alias: Alias,
+    version: Annotated[
+        str | None,
+        typer.Argument(metavar="[latest]", help="Follow the default branch."),
+    ] = None,
+    branch: BranchOption = None,
+    tag: TagOption = None,
+    commit: CommitOption = None,
+) -> None:
+    """Select which version of a source to use."""
+    given = _selector_settings(version, branch, tag, commit)
+    if not given:
+        raise typer.BadParameter("give latest, --branch, --tag, or --commit")
+    ((key, value),) = given.items()
+    with _reporting("select the version"):
+        project = load_project(Path.cwd())
+        _, url = _git_source(project, alias)
+        selector = parse_selector(given)
+        try:
+            resolved = resolve(url, selector)
+            if isinstance(selector, Commit):
+                # A remote does not list every commit, so fetch it to check it.
+                with TemporaryDirectory(prefix="catnip-") as into:
+                    fetch_snapshot(url, resolved.ref, [], Path(into))
+        except GitError as error:
+            raise GitError(f"{alias}: {error}") from error
+        config.select_version(project.root, alias, key, value)
+    typer.echo(f"{alias} now uses {_revision(selector, resolved.commit)}")
+
+
+@app.command("pin")
+def pin_source(alias: Alias) -> None:
+    """Keep a source at its current commit. Undo with: catnip use ALIAS latest."""
+    with _reporting("pin the source"):
+        project = load_project(Path.cwd())
+        source, url = _git_source(project, alias)
+        try:
+            commit = resolve(url, source.selector).commit
+        except GitError as error:
+            raise GitError(f"{alias}: {error}") from error
+        if not isinstance(source.selector, Commit):
+            config.select_version(project.root, alias, "commit", commit)
+    typer.echo(f"{alias} is pinned to {commit}")

@@ -27,7 +27,7 @@ For example, `src/catnip/test/test_cli.py` covers `src/catnip/cli.py`.
 [Personal](examples/personal) and [work](examples/work) are independent suites
 in the same Git repository. The [consumer](examples/consumer/.catnip/config.toml)
 follows the latest commit of both and adds a local instruction and skill. These are sample
-inputs for development. Fetching and generating agent files are planned.
+inputs for development. Generating agent files is planned.
 
 ## Initialize a consumer
 
@@ -36,6 +36,25 @@ you want to use Catnip, run `catnip init`. This creates `.catnip/config.toml`
 with all three agents enabled and empty `instructions/` and `skills/` directories
 under `.catnip/`. Repeat the command to restore missing directories. Existing
 configuration and local content are preserved. Initialization works offline.
+
+## Choose sources and versions
+
+Run these from a consumer project. The URL is illustrative.
+
+```sh
+catnip add work https://github.com/example/shared-agents.git --path work
+catnip pin work
+catnip use work --branch dev
+catnip use work latest
+catnip remove work
+```
+
+A source follows the newest commit on its repository's default branch, so the
+repository needs no tags or releases. `pin` keeps the current commit until you
+run `use` again. The choice is saved in `.catnip/config.toml`.
+
+Each command checks its change before saving. A failed command leaves the file
+unchanged. These commands do not generate agent files yet.
 
 ## Type conventions
 
