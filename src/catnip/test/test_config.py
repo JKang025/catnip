@@ -34,21 +34,21 @@ def test_repeat_init_preserves_input_and_repairs_missing_directory(
     assert (path.parent / "skills").is_dir()
 
 
-def test_version_edit_preserves_other_toml(tmp_path: Path) -> None:
+def test_edit_preserves_other_toml(tmp_path: Path) -> None:
     path = initialize(tmp_path)
     original = """# Defaults
 agents = ['codex']
 
 [sources.personal]
 git = "https://example.com/suites.git"
-version = 2  # Keep pinned
+path = "personal"  # Keep this
 """
     path.write_text(original)
     with edit_config(tmp_path) as doc:
-        doc["sources"]["personal"]["version"] = 3
-    assert path.read_text() == original.replace("version = 2", "version = 3")
+        doc["sources"]["personal"]["path"] = "work"
+    assert path.read_text() == original.replace('"personal"', '"work"')
     source = load_project(tmp_path).config.sources["personal"]
-    assert isinstance(source, GitSource) and source.version == 3
+    assert isinstance(source, GitSource) and source.path == "work"
 
 
 def test_invalid_edit_does_not_write(tmp_path: Path) -> None:

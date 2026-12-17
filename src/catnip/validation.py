@@ -53,12 +53,9 @@ def _targets(data: dict[str, object]) -> Targets:
 
 
 def _version(value: object) -> Version:
-    # Python treats booleans as integers, but TOML distinguishes them.
-    if type(value) is int and value > 0:
+    if value == "latest":
         return value
-    if value == "head" or value == "latest":
-        return value
-    raise ValueError("version: expected a positive integer, 'latest', or 'head'")
+    raise ValueError("version: expected 'latest'")
 
 
 def _patterns(value: object, field: str) -> tuple[str, ...]:

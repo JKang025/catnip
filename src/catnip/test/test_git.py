@@ -37,7 +37,6 @@ def test_fetch_by_hash(repository: Repository, into: Path) -> None:
 def test_fetch_by_hash_when_the_server_refuses(
     repository: Repository, into: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    repository.git("tag", "--delete", "v1")
     first = repository.git("rev-parse", "HEAD")
     repository.commit("Later")
     # Protocol 0 only serves hashes at the tip of a branch or tag.

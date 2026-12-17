@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from catnip.config import load_project
-from catnip.models import Agent, GitSource, LocalSource, Version
+from catnip.models import Agent, GitSource, LocalSource
 from catnip.validation import parse_config, parse_instruction, parse_skill
 
 
@@ -15,18 +15,17 @@ def test_example_selects_two_suites_from_one_repo() -> None:
     assert isinstance(personal, GitSource) and isinstance(work, GitSource)
     assert personal.git == work.git
     assert personal.path != work.path
-    assert personal.version == work.version == "head"
+    assert personal.version == work.version == "latest"
     assert personal.instructions == ("general/**", "languages/python.md")
 
 
-@pytest.mark.parametrize("selector", [1, 10, "latest", "head"])
-def test_selectors(selector: Version) -> None:
-    source = {"git": "repo", "version": selector}
-    config = parse_config({"sources": {"work": source}})
-    assert config.sources["work"] == GitSource(git="repo", version=selector)
+def test_latest_is_the_default_version() -> None:
+    for source in ({"git": "repo"}, {"git": "repo", "version": "latest"}):
+        config = parse_config({"sources": {"work": source}})
+        assert config.sources["work"] == GitSource(git="repo", version="latest")
 
 
-@pytest.mark.parametrize("selector", [0, -1, True, 2.5, "1", "v1", "main"])
+@pytest.mark.parametrize("selector", [1, True, 2.5, "1", "v1", "head", "main"])
 def test_invalid_selector(selector: object) -> None:
     with pytest.raises(ValueError, match=r"sources.work: version"):
         parse_config({"sources": {"work": {"git": "repo", "version": selector}}})
@@ -53,7 +52,7 @@ def test_invalid_config(value: object) -> None:
         {"git": " "},
         {"git": False},
         {"git": "repo", "typo": 1},
-        {"local": "../dev", "version": 2},
+        {"local": "../dev", "version": "latest"},
         {"local": "dev", "git": "repo"},
         {"git": "repo", "skills": "*"},
         {"git": "repo", "instructions": ["../*"]},

@@ -21,10 +21,9 @@ def isolated_git(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def repository(tmp_path: Path) -> Repository:
-    """Serve the example suites over file://, with the first commit tagged v1."""
+    """Serve the example suites over file://."""
     root = tmp_path / "repository"
     shutil.copytree(EXAMPLES, root / "examples")
     repository = Repository(root)
     repository.commit("Add examples")
-    repository.git("tag", "v1")
     return repository

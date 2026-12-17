@@ -14,7 +14,8 @@ class Agent(StrEnum):
     GEMINI = "gemini"
 
 
-type Version = int | Literal["latest", "head"]
+# The newest commit on the default branch.
+type Version = Literal["latest"]
 type Agents = frozenset[Agent]
 type Targets = Literal["all"] | Agents
 
@@ -62,7 +63,6 @@ class ResolvedSource:
     alias: str
     root: Path
     commit: str | None = None
-    release: int | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -26,7 +26,7 @@ For example, `src/catnip/test/test_cli.py` covers `src/catnip/cli.py`.
 
 [Personal](examples/personal) and [work](examples/work) are independent suites
 in the same Git repository. The [consumer](examples/consumer/.catnip/config.toml)
-selects both at `head` and adds a local instruction and skill. These are sample
+follows the latest commit of both and adds a local instruction and skill. These are sample
 inputs for development. Fetching and generating agent files are planned.
 
 ## Initialize a consumer
