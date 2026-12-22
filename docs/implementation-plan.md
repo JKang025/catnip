@@ -55,6 +55,8 @@ Details and decisions: [Phase 4](phase-4.md).
 | D19 | Add `check` and `clean`. | Detect drift and remove marked outputs even if edited while preserving the user's inputs. |
 | D20 | Add `add --local` for live suite directories. | Adding a local suite syncs immediately. Later uncommitted edits appear on sync. |
 
+Details and decisions: [Phase 5 & 6](phase-5.md).
+
 ## Phase 6 — Publishing
 
 | Diff | Change | Review check |

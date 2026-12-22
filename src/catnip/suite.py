@@ -116,3 +116,96 @@ def load_suite(root: Path) -> Suite:
         rules=tuple(_markdown(root, "rules", parse_rule)) if "rules" in present else (),
         skills=tuple(_skills(root)) if "skills" in present else (),
     )
+
+
+def _walk_collecting(root: Path, path: Path, errors: list[str]) -> list[Path]:
+    """Return regular files in stable order, recording any symlinks into errors."""
+    if path.is_symlink():
+        errors.append(f"{path.relative_to(root).as_posix()}: symlinks not allowed")
+        return []
+    if path.is_dir():
+        files: list[Path] = []
+        for entry in sorted(path.iterdir()):
+            files.extend(_walk_collecting(root, entry, errors))
+        return files
+    return [] if path.name == ".DS_Store" else [path]
+
+
+def _validate_markdown(
+    root: Path,
+    section: str,
+    parse: Callable[[str, str, object], object],
+    errors: list[str],
+) -> None:
+    directory = root / section
+    for file in _walk_collecting(root, directory, errors):
+        rel = file.relative_to(root).as_posix()
+        if file.suffix != ".md":
+            errors.append(f"{rel}: expected only .md files under {section}/")
+            continue
+        try:
+            frontmatter, body = _read(file)
+            parse(file.relative_to(directory).as_posix(), body, frontmatter)
+        except ValueError as error:
+            errors.append(f"{rel}: {error}")
+
+
+def _validate_skills(root: Path, errors: list[str]) -> None:
+    directory = root / "skills"
+    files = _walk_collecting(root, directory, errors)
+    folders = {file.parent: file for file in files if file.name == "SKILL.md"}
+    names: dict[str, str] = {}
+    for folder, file in folders.items():
+        rel = file.relative_to(root).as_posix()
+        if folder == directory:
+            errors.append(f"{rel}: expected each skill in a folder under skills/")
+            continue
+        nested = next((parent for parent in folder.parents if parent in folders), None)
+        if nested is not None:
+            outer = nested.relative_to(root).as_posix()
+            errors.append(f"{rel}: nested inside the skill at {outer}/")
+            continue
+        try:
+            frontmatter, body = _read(file)
+            resources = tuple(
+                other.relative_to(folder).as_posix()
+                for other in files
+                if other != file and other.is_relative_to(folder)
+            )
+            skill = parse_skill(
+                folder.relative_to(directory).as_posix(), body, frontmatter, resources
+            )
+        except ValueError as error:
+            errors.append(f"{rel}: {error}")
+            continue
+        if skill.name in names:
+            errors.append(
+                f"{rel}: name: {skill.name!r} is already used by {names[skill.name]}"
+            )
+        else:
+            names[skill.name] = rel
+
+
+def validate_suite(root: Path) -> list[str]:
+    """Return every problem found in a suite directory, or an empty list if valid."""
+    if not root.is_dir():
+        return [f"{root}: expected a directory"]
+    errors: list[str] = []
+    present: set[str] = set()
+    for name in SECTIONS:
+        path = root / name
+        if path.is_dir() or path.is_symlink():
+            present.add(name)
+        elif path.exists():
+            errors.append(f"{name}: expected a directory")
+    if not present:
+        if not errors:
+            errors.append("suite: expected an instructions/, rules/, or skills/ folder")
+        return errors
+    if "instructions" in present:
+        _validate_markdown(root, "instructions", parse_instruction, errors)
+    if "rules" in present:
+        _validate_markdown(root, "rules", parse_rule, errors)
+    if "skills" in present:
+        _validate_skills(root, errors)
+    return errors
