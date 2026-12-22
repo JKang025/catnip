@@ -9,13 +9,13 @@ from catnip.models import (
     Agent,
     Agents,
     Composition,
-    Instruction,
     Project,
     ResolvedSource,
-    Rule,
     SelectedSuite,
-    Skill,
-    Sourced,
+    SourcedInstruction,
+    SourcedRule,
+    SourcedSkill,
+    Targets,
 )
 from catnip.selection import SelectionError, select
 from catnip.suite import SuiteError, load_suite
@@ -49,14 +49,36 @@ def load_sources(
     return suites
 
 
-def _for_agent[T: (Instruction, Rule, Skill)](
-    agent: Agent, sources: Iterable[tuple[SelectedSuite, tuple[T, ...]]]
-) -> tuple[Sourced[T], ...]:
+def _targets(agent: Agent, targets: Targets) -> bool:
+    return targets == "all" or agent in targets
+
+
+def _instructions(
+    agent: Agent, suites: Sequence[SelectedSuite]
+) -> tuple[SourcedInstruction, ...]:
     return tuple(
-        Sourced(alias=source.alias, root=source.root, item=item)
-        for source, items in sources
-        for item in items
-        if item.agents == "all" or agent in item.agents
+        SourcedInstruction(alias=source.alias, root=source.root, item=item)
+        for source in suites
+        for item in source.suite.instructions
+        if _targets(agent, item.agents)
+    )
+
+
+def _rules(agent: Agent, suites: Sequence[SelectedSuite]) -> tuple[SourcedRule, ...]:
+    return tuple(
+        SourcedRule(alias=source.alias, root=source.root, item=item)
+        for source in suites
+        for item in source.suite.rules
+        if _targets(agent, item.agents)
+    )
+
+
+def _skills(agent: Agent, suites: Sequence[SelectedSuite]) -> tuple[SourcedSkill, ...]:
+    return tuple(
+        SourcedSkill(alias=source.alias, root=source.root, item=item)
+        for source in suites
+        for item in source.suite.skills
+        if _targets(agent, item.agents)
     )
 
 
@@ -90,9 +112,9 @@ def compose(
     """Give each agent the items that target it, in source order."""
     compositions = {
         agent: Composition(
-            instructions=_for_agent(agent, [(s, s.suite.instructions) for s in suites]),
-            rules=_for_agent(agent, [(s, s.suite.rules) for s in suites]),
-            skills=_for_agent(agent, [(s, s.suite.skills) for s in suites]),
+            instructions=_instructions(agent, suites),
+            rules=_rules(agent, suites),
+            skills=_skills(agent, suites),
         )
         # A frozenset has no stable order, so follow the order of the enum.
         for agent in Agent

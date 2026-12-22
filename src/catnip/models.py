@@ -144,21 +144,42 @@ class SelectedSuite:
 
 
 @dataclass(frozen=True, kw_only=True)
-class Sourced[T: (Instruction, Rule, Skill)]:
-    """An item with the source it came from."""
+class SourcedInstruction:
+    """An instruction with the source it came from."""
 
     alias: str
     root: Path
-    item: T
+    item: Instruction
+
+
+@dataclass(frozen=True, kw_only=True)
+class SourcedRule:
+    """A rule with the source it came from."""
+
+    alias: str
+    root: Path
+    item: Rule
+
+
+@dataclass(frozen=True, kw_only=True)
+class SourcedSkill:
+    """A skill with the source it came from."""
+
+    alias: str
+    root: Path
+    item: Skill
+
+
+type Sourced = SourcedInstruction | SourcedRule | SourcedSkill
 
 
 @dataclass(frozen=True, kw_only=True)
 class Composition:
     """Everything one agent gets, in order."""
 
-    instructions: tuple[Sourced[Instruction], ...] = ()
-    rules: tuple[Sourced[Rule], ...] = ()
-    skills: tuple[Sourced[Skill], ...] = ()
+    instructions: tuple[SourcedInstruction, ...] = ()
+    rules: tuple[SourcedRule, ...] = ()
+    skills: tuple[SourcedSkill, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
