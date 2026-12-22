@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import replace
 from pathlib import PurePosixPath
 
-from catnip.models import Agent, Artifact, Composition, Skill, Sourced
+from catnip.models import Agent, Artifact, Composition, SourcedSkill
 
 # Turns one agent's content into the files that agent reads.
 type Layout = Callable[[Composition], Iterable[Artifact]]
@@ -15,7 +15,7 @@ class PlanError(ValueError):
     """Generated files that cannot exist together."""
 
 
-def bundled_files(skill: Sourced[Skill], directory: str) -> Iterator[Artifact]:
+def bundled_files(skill: SourcedSkill, directory: str) -> Iterator[Artifact]:
     """Copy a skill's other files unchanged into its generated folder.
 
     Read them now, because a fetched suite is deleted before files are written.
