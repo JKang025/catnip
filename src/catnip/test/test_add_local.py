@@ -87,6 +87,8 @@ def test_add_local_rejects_git_options(
     initialize(project_root)
     monkeypatch.chdir(project_root)
 
+    before = (project_root / ".catnip/config.toml").read_bytes()
     code, output = _run("add", "live", "../live", "--local", *extra)
     assert code == 2
-    assert "--local cannot be combined" in output
+    assert "cannot be combined" in output
+    assert (project_root / ".catnip/config.toml").read_bytes() == before
