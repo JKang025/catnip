@@ -164,7 +164,7 @@ The agent decides whether to follow a pointer, so this is less reliable than Cla
 
 Agents discover skills only one level deep and show the model a flat list of names and descriptions, so each skill is written to `<skill location>/<name>/`. Names follow the [Agent Skills spec](https://agentskills.io/specification): 1 to 64 characters of lowercase letters, digits, and hyphens. Choose a name that describes the task, such as `write-release-notes`. By default, Codex CLI 0.176 and later shows the model skill names without descriptions.
 
-**Compatibility question for review.** Gemini can also discover `.agents/skills/`. Separate output folders alone may expose a Codex-only skill to Gemini. Test discovery with both agents enabled. If a selection cannot be represented faithfully, report the conflict before installing.
+Gemini CLI discovers workspace skills in both `.gemini/skills/` and `.agents/skills/`, with `.agents/skills/` taking precedence. When both Codex and Gemini are enabled, Catnip rejects Codex-only skills (which Gemini would also see) and differing skills that share a name between Codex and Gemini before writing.
 
 
 ## Generated output is disposable

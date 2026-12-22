@@ -45,6 +45,8 @@ Details and decisions: [Phase 3](phase-3.md).
 | D16 | Mark generated instructions, rules, and skills, then replace them on sync. | Overwrite edited output, remove stale marked outputs, and reject unmarked collisions and symlink traversal. |
 | D17 | Run `sync` from disk after every CLI source edit. | Compare `use` with a manual version edit plus `sync` offline. Verify identical outputs, repeatable sync, and recovery after failed compilation. |
 
+Details and decisions: [Phase 4](phase-4.md).
+
 ## Phase 5 — Inspection and development
 
 | Diff | Change | Review check |
