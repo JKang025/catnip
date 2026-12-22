@@ -6,6 +6,8 @@ import subprocess
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 
+from catnip.models import SECTIONS
+
 TIMEOUT_SECONDS = 300
 FULL_HASH = re.compile(r"[0-9a-f]{40}")
 
@@ -101,7 +103,7 @@ def _check_out(commit: str, path: str, into: Path) -> None:
         # With core.symlinks off, a link becomes a regular file that load_suite
         # cannot recognize, so look for links in the commit itself.
         section = next(iter(PurePosixPath(name).relative_to(path).parts), None)
-        if details.startswith("120000 ") and section in {"instructions", "skills"}:
+        if details.startswith("120000 ") and section in SECTIONS:
             raise GitError(f"{name}: symlinks not allowed")
     if entries:
         run_git("checkout", "--quiet", commit, "--", path, cwd=into)

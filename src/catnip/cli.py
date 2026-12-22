@@ -72,7 +72,7 @@ def _git_source(project: Project, alias: str) -> tuple[GitSource, str]:
 
 @app.callback()
 def main() -> None:
-    """Share coding agent instructions and skills across projects."""
+    """Share coding agent instructions, rules, and skills across projects."""
 
 
 @app.command("version")
@@ -111,6 +111,7 @@ def add_source(
             "path": path,
             **selector,
             "instructions": ["**"],
+            "rules": ["**"],
             "skills": ["*"],
         }
         candidate = parse_config({"sources": {alias: settings}})

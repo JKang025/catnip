@@ -28,33 +28,36 @@ Details and decisions: [Phase 2](phase-2.md).
 
 | Diff | Change | Review check |
 | --- | --- | --- |
-| D09 | Select arbitrary paths and globs. | Overlapping patterns produce each item once in stable order. |
-| D10 | Compose suites and local content per agent. | Filter targets, apply local instructions last, and explain duplicate skill names. |
-| D11 | Plan artifacts in memory with paths, contents, modes, and origins. | Identical inputs yield identical plans without writing files. |
+| D09 | Add rules as a third kind of content beside instructions and skills. | Parse rules in nested folders. Reject a rule without `paths`. |
+| D10 | Select paths and globs, with excludes. | Overlapping patterns produce each item once in stable order. An exact path that matches nothing is an error. |
+| D11 | Compose suites and local content per agent. | Filter targets, apply local instructions last, and explain duplicate skill names. |
+| D12 | Plan artifacts in memory with paths, contents, modes, and origins. | Identical inputs yield identical plans without writing files. |
+
+Details and decisions: [Phase 3](phase-3.md).
 
 ## Phase 4 — Agent output and first working sync
 
 | Diff | Change | Review check |
 | --- | --- | --- |
-| D12 | Render Codex instructions and skills. | Compare exact output and bundled resources against fixtures. |
-| D13 | Render Claude Code instructions and skills. | Preserve supported metadata and strip Catnip fields. |
-| D14 | Render Gemini output and check shared discovery paths. | Verify actual skill visibility. Reject unsupported target combinations before writing. |
-| D15 | Mark generated instructions and skills, then replace them on sync. | Overwrite edited output, remove stale marked outputs, and reject unmarked collisions and symlink traversal. |
-| D16 | Run `sync` from disk after every CLI source edit. | Compare `use` with a manual version edit plus `sync` offline. Verify identical outputs, repeatable sync, and recovery after failed compilation. |
+| D13 | Render Codex instructions, rule pointers, and skills. | Compare exact output and bundled resources against fixtures. Check that Codex follows a rule pointer. |
+| D14 | Render Claude Code instructions, rules, and skills. | Preserve supported metadata and strip Catnip fields. |
+| D15 | Render Gemini output and check shared discovery paths. | Verify actual skill visibility and that Gemini follows a rule pointer. Reject unsupported target combinations before writing. |
+| D16 | Mark generated instructions, rules, and skills, then replace them on sync. | Overwrite edited output, remove stale marked outputs, and reject unmarked collisions and symlink traversal. |
+| D17 | Run `sync` from disk after every CLI source edit. | Compare `use` with a manual version edit plus `sync` offline. Verify identical outputs, repeatable sync, and recovery after failed compilation. |
 
 ## Phase 5 — Inspection and development
 
 | Diff | Change | Review check |
 | --- | --- | --- |
-| D17 | Add `status` and `diff`. | Show configured selectors and freshly resolved commits and preview file changes without changing the project. |
-| D18 | Add `check` and `clean`. | Detect drift and remove marked outputs even if edited while preserving the user's inputs. |
-| D19 | Add `add --local` for live suite directories. | Adding a local suite syncs immediately. Later uncommitted edits appear on sync. |
+| D18 | Add `status` and `diff`. | Show configured selectors and freshly resolved commits and preview file changes without changing the project. |
+| D19 | Add `check` and `clean`. | Detect drift and remove marked outputs even if edited while preserving the user's inputs. |
+| D20 | Add `add --local` for live suite directories. | Adding a local suite syncs immediately. Later uncommitted edits appear on sync. |
 
 ## Phase 6 — Publishing
 
 | Diff | Change | Review check |
 | --- | --- | --- |
-| D20 | Add `validate` for source authors. | Report every malformed file in a suite without needing a consumer project. |
-| D21 | Finish install, quickstart, command reference, and trust guidance. | Run the documented example in a fresh project. |
+| D21 | Add `validate` for source authors. | Report every malformed file in a suite without needing a consumer project. |
+| D22 | Finish install, quickstart, command reference, and trust guidance. | Run the documented example in a fresh project. |
 
 Use temporary Git repos built from the example suites for version tests. The examples need no separate remote or public tags. The public quickstart follows `latest`, which needs no tags.

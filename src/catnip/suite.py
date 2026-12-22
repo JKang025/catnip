@@ -1,14 +1,14 @@
 """Read a suite directory into frozen records."""
 
 import re
-from collections.abc import Generator, Iterator
+from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 import yaml
 
-from catnip.models import Instruction, Skill, Suite
-from catnip.validation import parse_instruction, parse_skill
+from catnip.models import SECTIONS, Skill, Suite
+from catnip.validation import parse_instruction, parse_rule, parse_skill
 
 FRONTMATTER = re.compile(
     r"\A---[ \t]*\n(?P<yaml>.*?)^---[ \t]*(?:\n|\Z)", re.DOTALL | re.MULTILINE
@@ -34,7 +34,7 @@ def _walk(root: Path, path: Path) -> Iterator[Path]:
     if path.is_dir():
         for entry in sorted(path.iterdir()):
             yield from _walk(root, entry)
-    else:
+    elif path.name != ".DS_Store":  # macOS adds these to folders it displays.
         yield path
 
 
@@ -55,15 +55,18 @@ def _read(path: Path) -> tuple[object, str]:
     return dict[str, object]() if data is None else data, body
 
 
-def _instructions(root: Path) -> Iterator[Instruction]:
-    directory = root / "instructions"
+def _markdown[T](
+    root: Path, section: str, parse: Callable[[str, str, object], T]
+) -> Iterator[T]:
+    """Parse every file of a section that holds one item per Markdown file."""
+    directory = root / section
     for file in _walk(root, directory):
         with _naming(root, file):
             if file.suffix != ".md":
-                raise ValueError("expected only .md files under instructions/")
+                raise ValueError(f"expected only .md files under {section}/")
             frontmatter, body = _read(file)
             path = file.relative_to(directory).as_posix()
-            yield parse_instruction(path, body, frontmatter)
+            yield parse(path, body, frontmatter)
 
 
 def _skills(root: Path) -> Iterator[Skill]:
@@ -96,17 +99,20 @@ def _skills(root: Path) -> Iterator[Skill]:
 
 
 def load_suite(root: Path) -> Suite:
-    """Parse every instruction and skill, or fail naming the offending file."""
+    """Parse a whole suite, or fail naming the offending file."""
     present = set[str]()
-    for name in ("instructions", "skills"):
+    for name in SECTIONS:
         path = root / name
         if path.is_dir() or path.is_symlink():
             present.add(name)
         elif path.exists():
             raise SuiteError(f"{name}: expected a directory")
     if not present:
-        raise SuiteError("suite: expected an instructions/ or skills/ directory")
+        raise SuiteError("suite: expected an instructions/, rules/, or skills/ folder")
     return Suite(
-        instructions=tuple(_instructions(root)) if "instructions" in present else (),
+        instructions=tuple(_markdown(root, "instructions", parse_instruction))
+        if "instructions" in present
+        else (),
+        rules=tuple(_markdown(root, "rules", parse_rule)) if "rules" in present else (),
         skills=tuple(_skills(root)) if "skills" in present else (),
     )

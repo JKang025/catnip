@@ -11,7 +11,8 @@ def test_default_targets_and_selection() -> None:
     assert Instruction(path="comments.md", body="Explain why.").agents == "all"
     source = GitSource(git="repo")
     assert (source.selector, source.path) == ("latest", ".")
-    assert (source.instructions, source.skills) == (("**",), ("*",))
+    assert (source.instructions, source.rules) == (("**",), ("**",))
+    assert source.skills == ("*",)
 
 
 @pytest.mark.parametrize("attribute", ["selector", "path"])

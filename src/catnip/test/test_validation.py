@@ -16,7 +16,8 @@ def test_example_selects_two_suites_from_one_repo() -> None:
     assert personal.git == work.git
     assert personal.path != work.path
     assert personal.selector == work.selector == "latest"
-    assert personal.instructions == ("general/**", "languages/python.md")
+    assert personal.instructions == ("general/**",)
+    assert personal.rules == ("languages/python.md",)
 
 
 @pytest.mark.parametrize(
@@ -80,6 +81,7 @@ def test_invalid_config(value: object) -> None:
         {"git": "repo", "tag": 1},
         {"git": "repo", "skills": "*"},
         {"git": "repo", "instructions": ["../*"]},
+        {"git": "repo", "rules": "**"},
     ],
 )
 def test_invalid_source(source: object) -> None:
