@@ -75,7 +75,7 @@ Add `src/catnip/planning.py`.
 type Layout = Callable[[Composition], Iterable[Artifact]]
 
 
-def bundled_files(skill: Sourced[Skill], directory: str) -> Iterator[Artifact]: ...
+def bundled_files(skill: SourcedSkill, directory: str) -> Iterator[Artifact]: ...
 
 
 def plan(
