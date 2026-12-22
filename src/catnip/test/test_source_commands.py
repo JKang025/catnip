@@ -41,6 +41,9 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture
 def path(root: Path, repository: Repository) -> Path:
     """A config with two suites, comments, and a local source."""
+    dev = root.parent / "dev/instructions"
+    dev.mkdir(parents=True)
+    (dev / "dev.md").write_text("Dev notes.\n")
     path = root / ".catnip/config.toml"
     path.write_text(CONFIG.replace("URL", repository.url))
     return path
@@ -89,8 +92,12 @@ skills = ["**"]
 
 
 def test_add_appends_and_preserves_text(path: Path, repository: Repository) -> None:
+    extra = repository.root / "examples/extra/instructions"
+    extra.mkdir(parents=True)
+    (extra / "notes.md").write_text("Extra notes.\n")
+    repository.commit("Add extra suite")
     before = path.read_text()
-    succeed("add", "another", "../repository", "--path", "examples/work")
+    succeed("add", "another", "../repository", "--path", "examples/extra")
     assert path.read_text().startswith(f"{before}\n[sources.another]\n")
     assert list(load_project(Path.cwd()).config.sources)[-1] == "another"
 
@@ -203,12 +210,20 @@ def test_missing_config_suggests_init(
     assert "Run catnip init first" in output
 
 
-def test_remove_keeps_comment_touching_the_next_header(path: Path) -> None:
+def test_remove_keeps_comment_touching_the_next_header(
+    path: Path, repository: Repository
+) -> None:
     path.write_text(
-        '[sources.a]\ngit = "a"\n# About b\n[sources.b]\ngit = "b"  # Shared\n'
+        f'[sources.a]\ngit = "{repository.url}"\npath = "examples/personal"\n'
+        f'# About b\n[sources.b]\ngit = "{repository.url}"  # Shared\n'
+        'path = "examples/work"\n'
     )
     succeed("remove", "a")
-    assert path.read_text() == '# About b\n[sources.b]\ngit = "b"  # Shared\n'
+    assert (
+        path.read_text()
+        == f'# About b\n[sources.b]\ngit = "{repository.url}"  # Shared\n'
+        'path = "examples/work"\n'
+    )
 
 
 @pytest.mark.parametrize(
@@ -233,7 +248,9 @@ def test_add_rejects_two_selectors(path: Path, repository: Repository) -> None:
     assert path.read_bytes() == before
 
 
-def test_add_selects_a_version(root: Path, repository: Repository) -> None:
+def test_add_selects_a_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repository: Repository
+) -> None:
     repository.git("tag", "v1")
     commit = repository.git("rev-parse", "HEAD")
     for alias, option, value, selector in (
@@ -241,8 +258,12 @@ def test_add_selects_a_version(root: Path, repository: Repository) -> None:
         ("tag", "--tag", "v1", Tag("v1")),
         ("commit", "--commit", commit, Commit(commit)),
     ):
+        project_root = tmp_path / f"project-{alias}"
+        project_root.mkdir()
+        initialize(project_root)
+        monkeypatch.chdir(project_root)
         succeed("add", alias, repository.url, option, value, "--path", "examples/work")
-        source = load_project(root).config.sources[alias]
+        source = load_project(project_root).config.sources[alias]
         assert isinstance(source, GitSource) and source.selector == selector
 
 
