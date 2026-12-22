@@ -17,6 +17,7 @@ from catnip.models import Commit, GitSource, Project, Selector
 from catnip.refs import describe, resolve
 from catnip.snapshots import snapshots
 from catnip.suite import SuiteError, load_suite
+from catnip.sync import SyncResult, sync_from_disk
 from catnip.validation import parse_config, parse_selector
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -70,6 +71,28 @@ def _git_source(project: Project, alias: str) -> tuple[GitSource, str]:
     return source, remote_url(project.root, source.git)
 
 
+def _sync_summary(result: SyncResult) -> str:
+    written = len(result.written)
+    removed = len(result.removed)
+    parts = [f"wrote {written} {'file' if written == 1 else 'files'}"]
+    if removed:
+        parts.append(f"removed {removed} stale")
+    return ", ".join(parts)
+
+
+def _sync_after_edit(root: Path) -> None:
+    """Sync from disk after a config edit, preserving the edit on failure."""
+    try:
+        sync_from_disk(root)
+    except (ValueError, OSError) as error:
+        typer.echo(
+            f"Saved .catnip/config.toml, but cannot sync: {error}\n"
+            "Fix the issue and run catnip sync",
+            err=True,
+        )
+        raise typer.Exit(1) from error
+
+
 @app.callback()
 def main() -> None:
     """Share coding agent instructions, rules, and skills across projects."""
@@ -87,6 +110,14 @@ def init_project() -> None:
     with _reporting("initialize Catnip"):
         path = initialize(Path.cwd())
     typer.echo(f"Catnip project ready at {path}")
+
+
+@app.command("sync")
+def sync_project_command() -> None:
+    """Resolve sources and generate agent files from .catnip/config.toml."""
+    with _reporting("sync the project"):
+        result = sync_from_disk(Path.cwd())
+    typer.echo(f"Synced ({_sync_summary(result)})")
 
 
 @app.command("add")
@@ -121,6 +152,7 @@ def add_source(
             except SuiteError as error:
                 raise SuiteError(f"{alias}: {error}") from error
         config.add_source(project.root, alias, settings)
+    _sync_after_edit(project.root)
     revision = _revision(parse_selector(selector), resolved.commit or "")
     typer.echo(f"Added {alias} at {revision}")
 
@@ -133,6 +165,7 @@ def remove_source(alias: Alias) -> None:
         if alias not in project.config.sources:
             raise ConfigError(f"{alias}: no such source in .catnip/config.toml")
         config.remove_source(project.root, alias)
+    _sync_after_edit(project.root)
     typer.echo(f"Removed {alias}")
 
 
@@ -165,6 +198,7 @@ def use_version(
         except GitError as error:
             raise GitError(f"{alias}: {error}") from error
         config.select_version(project.root, alias, key, value)
+    _sync_after_edit(project.root)
     typer.echo(f"{alias} now uses {_revision(selector, resolved.commit)}")
 
 
@@ -180,4 +214,5 @@ def pin_source(alias: Alias) -> None:
             raise GitError(f"{alias}: {error}") from error
         if not isinstance(source.selector, Commit):
             config.select_version(project.root, alias, "commit", commit)
+    _sync_after_edit(project.root)
     typer.echo(f"{alias} is pinned to {commit}")
