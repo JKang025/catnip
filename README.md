@@ -1,87 +1,178 @@
 # Catnip
 
 Catnip is a Python CLI for sharing coding agent instructions, rules, and skills
-across projects. The [model](docs/model.md) describes the intended behavior and the
-[implementation plan](docs/implementation-plan.md) tracks each review step.
+across projects. It pulls suites from Git repositories or local folders, combines
+them with project-local content under `.catnip/`, and generates files for
+**Codex**, **Claude Code**, and **Gemini CLI**.
+
+See the [model](docs/model.md) for the full design and the
+[implementation plan](docs/implementation-plan.md) for the build history.
+
+## Install
+
+Requires Python 3.12 or newer, Git, and [uv](https://docs.astral.sh/uv/).
+
+```sh
+# Install directly from GitHub
+uv tool install git+https://github.com/JKang025/catnip.git
+
+# Or install editable from a local checkout
+uv tool install --editable .
+```
+
+Verify the install:
+
+```sh
+catnip --help
+catnip version
+```
+
+## Quickstart
+
+Run these commands inside any fresh project directory. The example suites live in
+this repository and follow `latest` (no tags or releases needed):
+
+```sh
+catnip init
+catnip add personal https://github.com/JKang025/catnip.git --path examples/personal
+catnip add work https://github.com/JKang025/catnip.git --path examples/work
+catnip status
+catnip check
+```
+
+This creates `.catnip/config.toml` and generates:
+
+| Agent | Instructions | Rules | Skills |
+| --- | --- | --- | --- |
+| Codex | `AGENTS.md` | `.catnip/generated/rules/<alias>/` (pointed to from `AGENTS.md`) | `.agents/skills/<name>/` |
+| Claude Code | `CLAUDE.md` | `.claude/rules/<alias>/` (with `paths` frontmatter) | `.claude/skills/<name>/` |
+| Gemini CLI | `GEMINI.md` | `.catnip/generated/rules/<alias>/` (pointed to from `GEMINI.md`) | `.gemini/skills/<name>/` |
+
+To freeze a source at its current commit so future syncs stay reproducible:
+
+```sh
+catnip pin work
+```
+
+To inspect changes before applying them or clean up generated outputs:
+
+```sh
+catnip diff
+catnip sync
+catnip clean
+```
+
+## Command reference
+
+| Command | Purpose |
+| --- | --- |
+| `catnip init` | Initialize `.catnip/config.toml` and local `instructions/`, `rules/`, `skills/` folders without overwriting existing files. |
+| `catnip add <alias> <git-url> [--path P] [--branch B \| --tag T \| --commit C]` | Add a Git suite source (defaulting to `latest`), validate it, save `.catnip/config.toml`, and sync. |
+| `catnip add <alias> <dir> --local` | Add a live local suite directory for development and sync immediately. |
+| `catnip remove <alias>` | Remove a source from `.catnip/config.toml` and sync (cleaning stale generated outputs). |
+| `catnip use <alias> (latest \| --branch B \| --tag T \| --commit C)` | Change a Git source's version selector and sync from disk. |
+| `catnip pin <alias>` | Pin a Git source to the commit it currently resolves to and sync. Undo with `catnip use <alias> latest`. |
+| `catnip sync` | Resolve all configured sources and regenerate agent files from `.catnip/config.toml`. |
+| `catnip status` | Show enabled agents, configured selectors, and freshly resolved commits without modifying files. |
+| `catnip diff` | Preview file additions, edits, and deletions that `catnip sync` would make without modifying files. |
+| `catnip check` | Exit 0 if generated files match `.catnip/config.toml`, or exit 1 listing drifted paths (useful in CI). |
+| `catnip clean` | Remove all Catnip-marked generated outputs offline while preserving `.catnip/` inputs and unmarked files. |
+| `catnip validate [PATH]` | Validate a suite directory (default `.`) and report every malformed file without needing a consumer project. |
+| `catnip version` | Print the installed Catnip version. |
+
+## Configuration
+
+`.catnip/config.toml` is the single source of truth for a consumer project. Each
+source edit command preserves comments and unrelated keys, saves the file, and
+then runs `catnip sync` from disk. To batch multiple changes, edit the file
+directly and run `catnip sync` once.
+
+```toml
+agents = ["codex", "claude", "gemini"]
+
+[sources.personal]
+git = "https://github.com/JKang025/catnip.git"
+path = "examples/personal"
+version = "latest"
+instructions = ["general/**"]
+rules = ["languages/python.md"]
+skills = ["**"]
+
+[sources.work]
+git = "https://github.com/JKang025/catnip.git"
+path = "examples/work"
+commit = "9f2c1ab04de7735b81c6f0a92e4d58c3b7016fa2"
+instructions = ["**"]
+rules = ["**"]
+skills = ["**"]
+exclude_skills = ["write-tests"]
+```
+
+- **Patterns** are relative to `instructions/`, `rules/`, or `skills/`. `*`
+  matches within one folder and `**` matches any depth. All three default to
+  `["**"]`. An exact path without wildcards must match an item.
+- **Project-local content** in `.catnip/instructions/`, `.catnip/rules/`, and
+  `.catnip/skills/` is always composed last (under the reserved alias `local`).
+- **Generated files are disposable.** Every generated instruction file, rule, and
+  `SKILL.md` carries `<!-- Generated by Catnip. Edit the source and run catnip sync. -->`.
+  `catnip sync` overwrites marked files, deletes stale marked outputs, and refuses
+  to overwrite unmarked handwritten files.
+
+## Authoring suites
+
+A suite is any directory containing `instructions/`, `rules/`, and/or `skills/`:
+
+- **Instructions** (`instructions/**/*.md`): always loaded. Optional frontmatter:
+  `agents: all | [codex, claude, gemini]`.
+- **Rules** (`rules/**/*.md`): loaded when working on matching files. Required
+  frontmatter: `paths: ["**/*.py"]`. Optional: `agents`.
+- **Skills** (`skills/<any/depth>/SKILL.md` plus optional bundled files):
+  required frontmatter `name` (lowercase alphanumeric with single hyphens) and
+  `description`. Optional: `agents` and Agent Skills / Claude Code metadata.
+
+Validate a suite before publishing it, and test live uncommitted edits with
+`--local`:
+
+```sh
+catnip validate ./my-suite
+catnip add dev ../my-suite --local
+```
+
+## Trust and safety
+
+Suites can contain instructions that guide agent behavior and bundled skill
+scripts that an agent may later run. Follow these practices:
+
+- **Review sources before adding them.** Treat a third-party suite like code you
+  are adding to your repository.
+- **Pin commits for shared or production projects.** Following `latest` or a
+  branch pulls new upstream commits on the next `catnip sync`. Run
+  `catnip pin <alias>` to lock a source to an audited 40-character commit SHA in
+  `.catnip/config.toml`.
+- **Inspect updates before applying them.** Run `catnip status` and `catnip diff`
+  to see which commits changed and review exact file diffs before running
+  `catnip sync`.
+- **Enforce consistency in CI.** Run `catnip check` in CI so unexpected drift or
+  manual edits to generated files are caught.
+- **Built-in sync safeguards.** Catnip fetches Git snapshots into temporary
+  directories with hooks and submodules disabled, rejects symlinks inside suites
+  and along generated output paths, never executes fetched skill scripts during
+  sync, and stops before writing if an unmarked file occupies a destination.
 
 ## Development
 
-With uv and Python 3.12 or newer, run these from the repository root.
+With uv and Python 3.12 or newer, run these from the repository root:
 
 ```sh
 uv sync --locked
 uv run catnip --help
-uv run catnip version
 uv run ruff format --check
 uv run ruff check
 uv run pyrefly check
 uv run pytest
 ```
 
-Pyrefly checks application code and tests with the strict preset.
-Keep unit tests in a sibling `test/` directory beside the code they cover.
-For example, `src/catnip/test/test_cli.py` covers `src/catnip/cli.py`.
-
-## Example suites
-
-[Personal](examples/personal) and [work](examples/work) are independent suites
-in the same Git repository. The [consumer](examples/consumer/.catnip/config.toml)
-follows the latest commit of both and adds a local instruction and skill.
-
-## Initialize a consumer
-
-Run `uv tool install --editable .` from this checkout. In the project where
-you want to use Catnip, run `catnip init`. This creates `.catnip/config.toml`
-with all three agents enabled and empty `instructions/`, `rules/`, and `skills/`
-directories under `.catnip/`. Repeat the command to restore missing directories. Existing
-configuration and local content are preserved. Initialization works offline.
-
-## Write instructions, rules, and skills
-
-- **Instructions** always load. Put Markdown files in `instructions/`.
-- **Rules** load when an agent works on matching files. Put Markdown files in
-  `rules/` and list the files in frontmatter, such as `paths: ["**/*.py"]`.
-- **Skills** load for a task. Put a folder with a `SKILL.md` in `skills/`.
-
-All three can be grouped in folders, and work the same in a shared suite and in
-your project's `.catnip/`.
-
-## Choose sources and versions
-
-Run these from a consumer project. The URL is illustrative.
-
-```sh
-catnip add work https://github.com/example/shared-agents.git --path work
-catnip pin work
-catnip use work --branch dev
-catnip use work latest
-catnip remove work
-catnip sync
-```
-
-A source follows the newest commit on its repository's default branch, so the
-repository needs no tags or releases. `pin` keeps the current commit until you
-run `use` again. The choice is saved in `.catnip/config.toml`.
-
-Edit `.catnip/config.toml` to use only part of a source. `*` matches within one
-folder and `**` matches any depth. Select a skill by its folder under `skills/`.
-
-```toml
-[sources.work]
-git = "https://github.com/example/shared-agents.git"
-path = "work"
-version = "latest"
-rules = ["languages/*"]
-exclude_skills = ["write-tests"]
-```
-
-A path without wildcards must exist in the suite, so a typo is an error.
-
-Each source edit checks its change before saving and then runs `catnip sync`
-from `.catnip/config.toml`. To batch several edits, update `.catnip/config.toml`
-directly and run `catnip sync` once.
-
-## Type conventions
+### Type conventions
 
 - Annotate parameters and return values, including `-> None` in tests. Let
   Pyrefly infer local variables. Python supplies the type of `self` and `cls`.

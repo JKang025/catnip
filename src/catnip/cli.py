@@ -16,7 +16,7 @@ from catnip.git import GitError, fetch_snapshot, remote_url
 from catnip.models import Agent, Commit, GitSource, Project, Selector
 from catnip.refs import describe, resolve
 from catnip.snapshots import snapshots
-from catnip.suite import SuiteError, load_suite
+from catnip.suite import SuiteError, load_suite, validate_suite
 from catnip.sync import (
     SyncResult,
     clean_project,
@@ -117,6 +117,21 @@ def init_project() -> None:
     with _reporting("initialize Catnip"):
         path = initialize(Path.cwd())
     typer.echo(f"Catnip project ready at {path}")
+
+
+@app.command("validate")
+def validate_command(
+    path: Annotated[
+        Path, typer.Argument(help="Directory of the suite to validate.")
+    ] = Path("."),
+) -> None:
+    """Validate a suite directory without needing a consumer project."""
+    errors = validate_suite(path)
+    if errors:
+        for error in errors:
+            typer.echo(error, err=True)
+        raise typer.Exit(1)
+    typer.echo(f"Valid suite at {path}")
 
 
 @app.command("sync")
