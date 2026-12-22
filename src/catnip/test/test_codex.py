@@ -100,7 +100,7 @@ smallest reproducing input and the expected result. Cite the affected line.
 
 
 def test_codex_omits_empty_agents_md() -> None:
-    assert list(codex_layout(Composition())) == []
+    assert codex_layout(Composition()) == []
 
 
 def test_codex_renders_rules_without_instructions_and_multiple_paths(

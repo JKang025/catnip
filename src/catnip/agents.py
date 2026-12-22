@@ -1,6 +1,6 @@
 """Render composed instructions, rules, and skills into agent-specific files."""
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 import yaml
 
@@ -40,8 +40,8 @@ def _rule_destination(rule: SourcedRule, directory: str) -> str:
     return f"{directory}/{rule.alias}/{rule.item.path}"
 
 
-def _render_pointer_instructions(
-    destination: str, composition: Composition
+def _render_instructions(
+    destination: str, composition: Composition, *, include_rule_pointers: bool
 ) -> Artifact | None:
     sections = [
         found.item.body.strip()
@@ -53,7 +53,7 @@ def _render_pointer_instructions(
         for found in composition.instructions
         if found.item.body.strip()
     ]
-    if composition.rules:
+    if include_rule_pointers and composition.rules:
         pointers = [
             f"- Before working on files matching "
             f"{', '.join(f'`{pattern}`' for pattern in rule.item.paths)}, "
@@ -73,18 +73,20 @@ def _render_pointer_instructions(
     )
 
 
-def _render_plain_rules(rules: Sequence[SourcedRule]) -> Iterator[Artifact]:
-    for rule in rules:
-        yield Artifact(
+def _render_plain_rules(rules: Sequence[SourcedRule]) -> list[Artifact]:
+    return [
+        Artifact(
             destination=_rule_destination(rule, GENERATED_RULES_DIR),
             content=_render_markdown(rule.item.body),
             origins=(f"{rule.alias}: rules/{rule.item.path}",),
         )
+        for rule in rules
+    ]
 
 
 def _render_skill(
     skill: SourcedSkill, directory: str, supported_metadata: frozenset[str]
-) -> Iterator[Artifact]:
+) -> list[Artifact]:
     frontmatter: dict[str, object] = {
         "name": skill.item.name,
         "description": skill.item.description,
@@ -92,19 +94,35 @@ def _render_skill(
     for key, value in skill.item.metadata.items():
         if key in supported_metadata:
             frontmatter[key] = value
-    yield Artifact(
+    skill_md = Artifact(
         destination=f"{directory}/{skill.item.name}/SKILL.md",
         content=_render_markdown(skill.item.body, frontmatter),
         origins=(f"{skill.alias}: skills/{skill.item.path}/SKILL.md",),
     )
-    yield from bundled_files(skill, directory)
+    return [skill_md, *bundled_files(skill, directory)]
 
 
-def codex_layout(composition: Composition) -> Iterator[Artifact]:
+def _render_skills(
+    skills: Sequence[SourcedSkill],
+    directory: str,
+    supported_metadata: frozenset[str],
+) -> list[Artifact]:
+    artifacts: list[Artifact] = []
+    for skill in skills:
+        artifacts.extend(_render_skill(skill, directory, supported_metadata))
+    return artifacts
+
+
+def codex_layout(composition: Composition) -> list[Artifact]:
     """Render Codex instructions, rule pointers, generated rules, and skills."""
-    instructions = _render_pointer_instructions("AGENTS.md", composition)
+    artifacts: list[Artifact] = []
+    instructions = _render_instructions(
+        "AGENTS.md", composition, include_rule_pointers=True
+    )
     if instructions is not None:
-        yield instructions
-    yield from _render_plain_rules(composition.rules)
-    for skill in composition.skills:
-        yield from _render_skill(skill, CODEX_SKILLS_DIR, STANDARD_SKILL_METADATA)
+        artifacts.append(instructions)
+    artifacts.extend(_render_plain_rules(composition.rules))
+    artifacts.extend(
+        _render_skills(composition.skills, CODEX_SKILLS_DIR, STANDARD_SKILL_METADATA)
+    )
+    return artifacts
