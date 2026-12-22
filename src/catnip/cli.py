@@ -194,28 +194,53 @@ def clean_command() -> None:
 @app.command("add")
 def add_source(
     alias: Alias,
-    git_url: Annotated[str, typer.Argument(help="URL or path of a Git repository.")],
+    source: Annotated[
+        str,
+        typer.Argument(
+            metavar="SOURCE",
+            help="URL or path of a Git repository, or a suite directory with --local.",
+        ),
+    ],
+    local: Annotated[
+        bool,
+        typer.Option("--local", help="Add a live local suite directory without Git."),
+    ] = False,
     path: Annotated[
-        str, typer.Option(help="Directory of the suite in the repository.")
-    ] = ".",
+        str | None, typer.Option(help="Directory of the suite in the repository.")
+    ] = None,
     branch: BranchOption = None,
     tag: TagOption = None,
     commit: CommitOption = None,
 ) -> None:
-    """Add a suite from a Git repository, following its default branch."""
-    selector = _selector_settings(None, branch, tag, commit) or {"version": "latest"}
-    with _reporting("add the source"):
-        project = load_project(Path.cwd())
-        if alias in project.config.sources:
-            raise ConfigError(f"{alias}: this alias is already in use")
+    """Add a suite from a Git repository or a live local directory."""
+    if local:
+        if any(option is not None for option in (path, branch, tag, commit)):
+            raise typer.BadParameter(
+                "--local cannot be combined with --path, --branch, --tag, or --commit"
+            )
+        settings: dict[str, object] = {
+            "local": source,
+            "instructions": ["**"],
+            "rules": ["**"],
+            "skills": ["**"],
+        }
+        selector: dict[str, object] | None = None
+    else:
+        selector = _selector_settings(None, branch, tag, commit) or {
+            "version": "latest"
+        }
         settings = {
-            "git": git_url,
-            "path": path,
+            "git": source,
+            "path": path or ".",
             **selector,
             "instructions": ["**"],
             "rules": ["**"],
             "skills": ["**"],
         }
+    with _reporting("add the source"):
+        project = load_project(Path.cwd())
+        if alias in project.config.sources:
+            raise ConfigError(f"{alias}: this alias is already in use")
         candidate = parse_config({"sources": {alias: settings}})
         with snapshots(replace(project, config=candidate)) as (resolved,):
             try:
@@ -224,8 +249,11 @@ def add_source(
                 raise SuiteError(f"{alias}: {error}") from error
         config.add_source(project.root, alias, settings)
     _sync_after_edit(project.root)
-    revision = _revision(parse_selector(selector), resolved.commit or "")
-    typer.echo(f"Added {alias} at {revision}")
+    if local or selector is None:
+        typer.echo(f"Added {alias} from {source}")
+    else:
+        revision = _revision(parse_selector(selector), resolved.commit or "")
+        typer.echo(f"Added {alias} at {revision}")
 
 
 @app.command("remove")
