@@ -26,8 +26,7 @@ For example, `src/catnip/test/test_cli.py` covers `src/catnip/cli.py`.
 
 [Personal](examples/personal) and [work](examples/work) are independent suites
 in the same Git repository. The [consumer](examples/consumer/.catnip/config.toml)
-follows the latest commit of both and adds a local instruction and skill. These are sample
-inputs for development. Generating agent files is planned.
+follows the latest commit of both and adds a local instruction and skill.
 
 ## Initialize a consumer
 
@@ -57,6 +56,7 @@ catnip pin work
 catnip use work --branch dev
 catnip use work latest
 catnip remove work
+catnip sync
 ```
 
 A source follows the newest commit on its repository's default branch, so the
@@ -77,8 +77,9 @@ exclude_skills = ["write-tests"]
 
 A path without wildcards must exist in the suite, so a typo is an error.
 
-Each command checks its change before saving. A failed command leaves the file
-unchanged. These commands do not generate agent files yet.
+Each source edit checks its change before saving and then runs `catnip sync`
+from `.catnip/config.toml`. To batch several edits, update `.catnip/config.toml`
+directly and run `catnip sync` once.
 
 ## Type conventions
 
