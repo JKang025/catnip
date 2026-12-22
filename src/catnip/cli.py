@@ -19,6 +19,7 @@ from catnip.snapshots import snapshots
 from catnip.suite import SuiteError, load_suite
 from catnip.sync import (
     SyncResult,
+    clean_project,
     diff_project,
     format_diff,
     project_status,
@@ -159,6 +160,35 @@ def diff_command() -> None:
         typer.echo("Up to date")
         return
     typer.echo(format_diff(changes))
+
+
+@app.command("check")
+def check_command() -> None:
+    """Verify generated files on disk match .catnip/config.toml."""
+    with _reporting("check the project"):
+        project = load_project(Path.cwd())
+        changes = diff_project(project)
+    if not changes:
+        typer.echo("Up to date")
+        return
+    symbols = {"add": "+", "modify": "~", "delete": "-"}
+    for change in changes:
+        typer.echo(f"{symbols[change.kind]} {change.path}", err=True)
+    typer.echo("Generated files are out of date. Run catnip sync", err=True)
+    raise typer.Exit(1)
+
+
+@app.command("clean")
+def clean_command() -> None:
+    """Remove Catnip-marked generated files while preserving user inputs."""
+    with _reporting("clean the project"):
+        project = load_project(Path.cwd())
+        removed = clean_project(project.root)
+    if not removed:
+        typer.echo("Nothing to clean")
+        return
+    count = len(removed)
+    typer.echo(f"Removed {count} generated {'item' if count == 1 else 'items'}")
 
 
 @app.command("add")
