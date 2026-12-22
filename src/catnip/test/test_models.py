@@ -12,7 +12,8 @@ def test_default_targets_and_selection() -> None:
     source = GitSource(git="repo")
     assert (source.selector, source.path) == ("latest", ".")
     assert (source.instructions, source.rules) == (("**",), ("**",))
-    assert source.skills == ("*",)
+    assert source.skills == ("**",)
+    assert source.exclude_skills == ()
 
 
 @pytest.mark.parametrize("attribute", ["selector", "path"])
