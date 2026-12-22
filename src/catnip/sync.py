@@ -293,6 +293,17 @@ def sync_from_disk(root: Path) -> SyncResult:
     return sync_project(load_project(root))
 
 
+def clean_project(root: Path) -> tuple[str, ...]:
+    """Remove all Catnip-marked outputs while keeping user inputs and unmarked files."""
+    stale_files, stale_skills = _find_stale(root, set(), set())
+    for rel in stale_files:
+        (root / rel).unlink()
+    for rel in stale_skills:
+        shutil.rmtree(root / rel)
+    _prune_empty_dirs(root)
+    return tuple(sorted([*stale_files, *stale_skills]))
+
+
 def _is_executable(path: Path) -> bool:
     return bool(path.stat().st_mode & stat.S_IXUSR)
 
