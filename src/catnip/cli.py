@@ -13,11 +13,17 @@ import typer
 from catnip import config
 from catnip.config import ConfigError, initialize, load_project
 from catnip.git import GitError, fetch_snapshot, remote_url
-from catnip.models import Commit, GitSource, Project, Selector
+from catnip.models import Agent, Commit, GitSource, Project, Selector
 from catnip.refs import describe, resolve
 from catnip.snapshots import snapshots
 from catnip.suite import SuiteError, load_suite
-from catnip.sync import SyncResult, sync_from_disk
+from catnip.sync import (
+    SyncResult,
+    diff_project,
+    format_diff,
+    project_status,
+    sync_from_disk,
+)
 from catnip.validation import parse_config, parse_selector
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -118,6 +124,41 @@ def sync_project_command() -> None:
     with _reporting("sync the project"):
         result = sync_from_disk(Path.cwd())
     typer.echo(f"Synced ({_sync_summary(result)})")
+
+
+@app.command("status")
+def status_command() -> None:
+    """Show configured sources, selectors, and freshly resolved commits."""
+    with _reporting("inspect project status"):
+        project = load_project(Path.cwd())
+        statuses = project_status(project)
+    agents = ", ".join(agent.value for agent in Agent if agent in project.config.agents)
+    typer.echo(f"Agents: {agents}")
+    if not statuses:
+        typer.echo("Sources: none")
+        return
+    for item in statuses:
+        if item.commit is None:
+            typer.echo(f"{item.alias}: local ({item.location})")
+        else:
+            version = (
+                item.selector
+                if item.selector == f"commit {item.commit[:7]}"
+                else f"{item.selector} -> {item.commit[:7]}"
+            )
+            typer.echo(f"{item.alias}: {version}  {item.location}")
+
+
+@app.command("diff")
+def diff_command() -> None:
+    """Preview file changes that catnip sync would apply."""
+    with _reporting("diff the project"):
+        project = load_project(Path.cwd())
+        changes = diff_project(project)
+    if not changes:
+        typer.echo("Up to date")
+        return
+    typer.echo(format_diff(changes))
 
 
 @app.command("add")
